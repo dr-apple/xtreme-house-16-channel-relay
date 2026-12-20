@@ -17,8 +17,8 @@ Konfiguration, WLAN, MQTT und Update laufen über die Weboberfläche, ohne ESPHo
 
 ## Funktionen
 
-- 16 Kanäle: Schalter oder Rollladen (Auf/Zu-Relais, Laufzeit und Live-Position)
-- Gewerke wie Licht, Ventilator, Sirene, Summer, Türöffner und Leinwand
+- 16 Kanäle: Schalter oder Rollladen (Auf/Zu-Relais, Laufzeit in ms und Live-Position)
+- Gewerke wie Licht, Ventilator, Sirene, Summer, Zeitschalter, Türöffner und Leinwand
 - MQTT-Discovery für Home Assistant, der Raum wird als Bereich übergeben
 - Weboberfläche auf Deutsch und Englisch, hell und dunkel
 - Export und Import der Konfiguration, Zugangsdaten optional verschlüsselt

@@ -38,7 +38,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.16"
+#define FW_VERSION "0.1.17"
 #include "github_update.h"
 // MQTT-Kennung und Hostname: relais16 oder relais16-<gerätename>
 static String gBase = BASE_DEFAULT;
@@ -76,16 +76,18 @@ static const Gewerk GEWERKE[] = {
     {"Summer", "mdi:doorbell", ""},
     {"Türöffner", "mdi:door-open", ""},
     {"Leinwand", "mdi:projector-screen", "shade"},
+    {"Zeitschalter", "mdi:timer-outline", ""},
 };
 static const uint8_t NUM_GEW = sizeof(GEWERKE) / sizeof(GEWERKE[0]);
 static const uint8_t G_SUMMER = 13;
+static const uint8_t G_ZEIT = 16;  // Zeitschalter: schaltet nach der Laufzeit selbst ab
 
 struct ChCfg {
   char name[13];
   uint8_t gewerk;
   uint8_t type;
-  uint8_t laufzeit;     // Sekunden Auf (bzw. Summer-Impuls)
-  uint8_t laufzeit_zu;  // Sekunden Zu (nur Rollladen)
+  uint8_t laufzeit;     // veraltet (Sekunden), nur für die Übernahme nach LzCfg
+  uint8_t laufzeit_zu;  // veraltet (Sekunden), s. o.
 };
 struct Cfg {
   uint32_t magic;
@@ -113,6 +115,30 @@ struct RoomCfg {
 static RoomCfg dev;
 static const int DEV_OFF = 700;
 static const uint32_t DEV_MAGIC = 0x44455632;  // "DEV2"
+
+// Laufzeiten in Millisekunden je Kanal (Auf bzw. Impuls/Abschaltzeit, Zu). Eigener EEPROM-Bereich.
+static const int LZ_OFF = 1100;
+static const uint32_t LZ_MAGIC = 0x4C5A3031;  // "LZ01"
+static const uint32_t LZ_MIN_MS = 100;
+static const uint32_t LZ_MAX_MS = 3600000UL;
+struct LzCfg {
+  uint32_t magic;
+  uint32_t on[NUM_CH];  // Auf bzw. Impuls- oder Abschaltzeit
+  uint32_t zu[NUM_CH];  // Zu (nur Rollladen)
+};
+static LzCfg lzc;
+
+static uint32_t clampLz(long v) {
+  if (v < (long)LZ_MIN_MS) return LZ_MIN_MS;
+  if (v > (long)LZ_MAX_MS) return LZ_MAX_MS;
+  return (uint32_t)v;
+}
+
+static void saveLz() {
+  lzc.magic = LZ_MAGIC;
+  EEPROM.put(LZ_OFF, lzc);
+  EEPROM.commit();
+}
 
 ESP8266WiFiMulti wifiMulti;
 WiFiClient wifiClient;
@@ -167,10 +193,11 @@ static bool isRollladen(uint8_t i) {
   return cfg.ch[i].type == TYPE_ROLLLADEN && i + 1 < NUM_CH && !occupied(i);
 }
 static bool occupied(uint8_t i) { return i > 0 && isRollladen(i - 1); }
-static bool isSummer(uint8_t i) {
-  return cfg.ch[i].type == TYPE_SCHALTER && cfg.ch[i].gewerk == G_SUMMER && !occupied(i);
+// Zeitgesteuert: Summer und Zeitschalter schalten nach der Laufzeit selbst ab
+static bool isTimed(uint8_t i) {
+  return cfg.ch[i].type == TYPE_SCHALTER && (cfg.ch[i].gewerk == G_SUMMER || cfg.ch[i].gewerk == G_ZEIT) && !occupied(i);
 }
-static bool hasLaufzeit(uint8_t i) { return isRollladen(i) || isSummer(i); }
+static bool hasLaufzeit(uint8_t i) { return isRollladen(i) || isTimed(i); }
 static bool isSwitchLike(uint8_t i) {
   return cfg.ch[i].type == TYPE_SCHALTER && !occupied(i);
 }
@@ -204,10 +231,7 @@ static uint32_t moveStart[NUM_CH];
 static float moveFrom[NUM_CH];
 static uint32_t sumUntil[NUM_CH];  // Summer-Impuls: Ende in millis()
 
-static uint32_t runtimeMs(uint8_t i, bool open) {
-  const uint8_t s = open ? cfg.ch[i].laufzeit : cfg.ch[i].laufzeit_zu;
-  return (uint32_t)(s < 1 ? 1 : s) * 1000UL;
-}
+static uint32_t runtimeMs(uint8_t i, bool open) { return open ? lzc.on[i] : lzc.zu[i]; }
 
 static void publishCover(uint8_t i);
 
@@ -288,8 +312,8 @@ static void publishCover(uint8_t i) {
 static void publishLaufzeit(uint8_t i) {
   if (!hasLaufzeit(i)) return;
   const String base = String(gBase) + "/" + rlId(i);
-  pub(base + "/laufzeit/state", String(cfg.ch[i].laufzeit));
-  if (isRollladen(i)) pub(base + "/laufzeit_zu/state", String(cfg.ch[i].laufzeit_zu));
+  pub(base + "/laufzeit/state", String(lzc.on[i]));
+  if (isRollladen(i)) pub(base + "/laufzeit_zu/state", String(lzc.zu[i]));
 }
 
 // ---------------------------------------------------------------- Discovery
@@ -351,10 +375,10 @@ static void publishDiscovery(uint8_t i) {
   const String lzAuf = "homeassistant/number/" + String(gBase) + "_" + rid + "_laufzeit/config";
   const String lzZu = "homeassistant/number/" + String(gBase) + "_" + rid + "_laufzeit_zu/config";
   if (hasLaufzeit(i)) {
-    String label = name + (isSummer(i) ? " Laufzeit" : " Laufzeit Auf");
+    String label = name + (isTimed(i) ? " Laufzeit" : " Laufzeit Auf");
     pub(lzAuf, "{\"name\":\"" + label + "\",\"unique_id\":\"" + String(gBase) + "_" + rid + "_laufzeit\",\"command_topic\":\"" +
                    gBase + "/" + rid + "/laufzeit/set\",\"state_topic\":\"" + gBase + "/" + rid +
-                   "/laufzeit/state\",\"min\":1,\"max\":255,\"step\":1,\"mode\":\"box\",\"entity_category\":\"config\"," +
+                   "/laufzeit/state\",\"min\":100,\"max\":3600000,\"step\":1,\"unit_of_measurement\":\"ms\",\"mode\":\"box\",\"entity_category\":\"config\"," +
                    devJson(i, rid) + "}");
   } else {
     clearTopic(lzAuf);
@@ -362,7 +386,7 @@ static void publishDiscovery(uint8_t i) {
   if (isRollladen(i)) {
     pub(lzZu, "{\"name\":\"" + name + " Laufzeit Zu\",\"unique_id\":\"" + String(gBase) + "_" + rid +
                   "_laufzeit_zu\",\"command_topic\":\"" + gBase + "/" + rid + "/laufzeit_zu/set\",\"state_topic\":\"" + gBase +
-                  "/" + rid + "/laufzeit_zu/state\",\"min\":1,\"max\":255,\"step\":1,\"mode\":\"box\",\"entity_category\":\"config\"," +
+                  "/" + rid + "/laufzeit_zu/state\",\"min\":100,\"max\":3600000,\"step\":1,\"unit_of_measurement\":\"ms\",\"mode\":\"box\",\"entity_category\":\"config\"," +
                   devJson(i, rid) + "}");
   } else {
     clearTopic(lzZu);
@@ -383,7 +407,7 @@ static void publishAll() {
 
 // ---------------------------------------------------------------- Befehle
 static void switchCmd(uint8_t i, const String &p) {
-  if (isSummer(i)) {
+  if (isTimed(i)) {
     if (p == "ON") {
       relaySet(i, true);
       sumUntil[i] = millis() + runtimeMs(i, true);
@@ -400,13 +424,10 @@ static void switchCmd(uint8_t i, const String &p) {
 }
 
 static void setLaufzeit(uint8_t i, bool open, const String &p) {
-  int v = p.toInt();
-  if (v < 1) v = 1;
-  if (v > 255) v = 255;
-  if (open) cfg.ch[i].laufzeit = v;
-  else cfg.ch[i].laufzeit_zu = v;
-  EEPROM.put(0, cfg);
-  EEPROM.commit();
+  const uint32_t v = clampLz(p.toInt());
+  if (open) lzc.on[i] = v;
+  else lzc.zu[i] = v;
+  saveLz();
   publishLaufzeit(i);
 }
 
@@ -450,10 +471,24 @@ static void loadDefaults() {
   }
 }
 
+// Laufzeiten laden. Beim ersten Start mit 0.1.17 werden die Sekunden aus der alten Kanalkonfig übernommen.
+static void loadLz() {
+  EEPROM.get(LZ_OFF, lzc);
+  if (lzc.magic == LZ_MAGIC) return;
+  lzc.magic = LZ_MAGIC;
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    const uint8_t a = cfg.ch[i].laufzeit, z = cfg.ch[i].laufzeit_zu;
+    lzc.on[i] = clampLz((long)(a < 1 ? 5 : a) * 1000L);
+    lzc.zu[i] = clampLz((long)(z < 1 ? 5 : z) * 1000L);
+  }
+  saveLz();
+}
+
 static void loadConfig() {
   EEPROM.get(0, cfg);
   if (cfg.magic != CFG_MAGIC) loadDefaults();
   for (uint8_t i = 0; i < NUM_CH; i++) cfg.ch[i].name[12] = 0;
+  loadLz();
 }
 
 static void saveConfig() {
@@ -587,7 +622,7 @@ static void sendState(AsyncWebServerRequest *req) {
     o["g"] = cfg.ch[i].gewerk;
     o["occ"] = occupied(i);
     o["rl"] = isRollladen(i);
-    o["sum"] = isSummer(i);
+    o["sum"] = isTimed(i);
     o["sw"] = isSwitchLike(i);
     o["on"] = relayOn(i);
     o["pos"] = (int)livePos(i);
@@ -607,8 +642,8 @@ static void sendConfig(AsyncWebServerRequest *req) {
     o["t"] = cfg.ch[i].type;
     o["n"] = cfg.ch[i].name;
     o["g"] = cfg.ch[i].gewerk;
-    o["lz"] = cfg.ch[i].laufzeit;
-    o["lzz"] = cfg.ch[i].laufzeit_zu;
+    o["lz"] = lzc.on[i];
+    o["lzz"] = lzc.zu[i];
     o["r"] = dev.room[i];
   }
   JsonObject nw = d.createNestedObject("net");
@@ -653,7 +688,7 @@ static void applyRoomsJson(JsonArrayConst ch) {
   }
 }
 
-static void applyChannelsJson(JsonArrayConst ch) {
+static void applyChannelsJson(JsonArrayConst ch, bool seconds) {
   for (uint8_t i = 0; i < NUM_CH && i < ch.size(); i++) {
     JsonObjectConst o = ch[i].as<JsonObjectConst>();
     if (o.isNull()) continue;
@@ -664,14 +699,9 @@ static void applyChannelsJson(JsonArrayConst ch) {
       int g = o["g"].as<int>();
       c.gewerk = (g >= 0 && g < NUM_GEW) ? g : 0;
     }
-    if (o.containsKey("lz")) {
-      int v = o["lz"].as<int>();
-      c.laufzeit = v < 1 ? 1 : (v > 255 ? 255 : v);
-    }
-    if (o.containsKey("lzz")) {
-      int v = o["lzz"].as<int>();
-      c.laufzeit_zu = v < 1 ? 1 : (v > 255 ? 255 : v);
-    }
+    // lz/lzz in Millisekunden; ältere Exporte (Format 1) in Sekunden
+    if (o.containsKey("lz")) lzc.on[i] = clampLz(seconds ? o["lz"].as<long>() * 1000L : o["lz"].as<long>());
+    if (o.containsKey("lzz")) lzc.zu[i] = clampLz(seconds ? o["lzz"].as<long>() * 1000L : o["lzz"].as<long>());
   }
 }
 
@@ -803,7 +833,8 @@ static void applyConfig(AsyncWebServerRequest *req) {
     req->send(400, "application/json", "{\"ok\":false}");
     return;
   }
-  applyChannelsJson(d["ch"].as<JsonArray>());
+  applyChannelsJson(d["ch"].as<JsonArray>(), false);
+  saveLz();
   applyRoomsJson(d["ch"].as<JsonArray>());
   saveDev();
   saveConfig();
@@ -876,8 +907,8 @@ static String configPlainJson(bool secrets) {
     o["t"] = cfg.ch[i].type;
     o["n"] = cfg.ch[i].name;
     o["g"] = cfg.ch[i].gewerk;
-    o["lz"] = cfg.ch[i].laufzeit;
-    o["lzz"] = cfg.ch[i].laufzeit_zu;
+    o["lz"] = lzc.on[i];
+    o["lzz"] = lzc.zu[i];
     o["r"] = dev.room[i];
   }
   if (secrets) {
@@ -906,7 +937,7 @@ static void applyExport(AsyncWebServerRequest *req) {
   const String pass = in["pass"] | "";
   const String plain = configPlainJson(secrets);
   if (!secrets) {
-    req->send(200, "application/json", "{\"format\":\"relais16-config\",\"version\":1,\"encrypted\":false,\"config\":" + plain + "}");
+    req->send(200, "application/json", "{\"format\":\"relais16-config\",\"version\":2,\"encrypted\":false,\"config\":" + plain + "}");
     return;
   }
   if (pass.length() < 8) {
@@ -918,7 +949,7 @@ static void applyExport(AsyncWebServerRequest *req) {
     req->send(500, "application/json", "{\"ok\":false,\"err\":\"crypto\"}");
     return;
   }
-  String out = "{\"format\":\"relais16-config\",\"version\":1,\"encrypted\":true,\"kdf\":\"PBKDF2-HMAC-SHA256\",\"iter\":";
+  String out = "{\"format\":\"relais16-config\",\"version\":2,\"encrypted\":true,\"kdf\":\"PBKDF2-HMAC-SHA256\",\"iter\":";
   out += String(KDF_ITER) + ",\"salt\":\"" + s + "\",\"iv\":\"" + iv + "\",\"data\":\"" + dt + "\",\"mac\":\"" + mc + "\"}";
   req->send(200, "application/json", out);
 }
@@ -958,7 +989,8 @@ static void applyImport(AsyncWebServerRequest *req) {
     req->send(400, "application/json", "{\"ok\":false,\"err\":\"data\"}");
     return;
   }
-  applyChannelsJson(root["ch"].as<JsonArrayConst>());
+  applyChannelsJson(root["ch"].as<JsonArrayConst>(), (d["version"] | 1) < 2);
+  saveLz();
   applyRoomsJson(root["ch"].as<JsonArrayConst>());
   saveDev();
   saveConfig();

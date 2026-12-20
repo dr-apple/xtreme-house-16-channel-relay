@@ -17,8 +17,8 @@ Configuration, Wi-Fi, MQTT and updates run in the device's web interface, no ESP
 
 ## Features
 
-- 16 channels: switch or shutter (up/down relays, run time and live position)
-- Device types such as light, fan, siren, buzzer, door opener and projector screen
+- 16 channels: switch or shutter (up/down relays, run time in ms and live position)
+- Device types such as light, fan, siren, buzzer, timer switch, door opener and projector screen
 - MQTT discovery for Home Assistant, room is passed on as area
 - Web interface in German and English, light and dark theme
 - Export and import of the configuration, credentials optionally encrypted
