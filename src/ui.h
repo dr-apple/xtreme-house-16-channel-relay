@@ -118,7 +118,7 @@ input[type=file]{padding:10px;font-size:15px}
 var GW=[["Licht","Light"],["Heizlüfter","Fan heater"],["Elektrische Heizung","Electric heater"],["Ventilator","Fan"],["Steckdose","Socket"],["Pumpe","Pump"],["Rollladen","Blind"],["Frei","Free"],["Garagentor","Garage door"],["Ventil","Valve"],["Sirene","Siren"],["Lautsprecher","Speaker"],["Subwoofer","Subwoofer"],["Summer","Buzzer"],["Türöffner","Door opener"],["Leinwand","Projection screen"]];
 
 var TX={
-de:{relais:"Steuerung",testTitel:"Alle Kanäle testen",testHinweis:"Schaltet alle Schaltkanäle gleichzeitig ein oder aus. Rollläden sind ausgenommen.",testAn:"Alle einschalten",testAus:"Alle ausschalten",testWarn:"Achtung: Alle Schaltkanäle werden gleichzeitig geschaltet. Angeschlossene Geräte wie Heizung, Pumpe, Sirene oder Lautsprecher reagieren sofort. Wirklich fortfahren?",konfig:"Konfiguration",netz:"Netzwerk",status:"Status",update:"Update",
+de:{relais:"Steuerung",testTitel:"Alle Kanäle testen",testHinweis:"Schaltet alle Schaltkanäle gleichzeitig ein oder aus. Rollläden sind ausgenommen.",testAn:"Alle einschalten",testAus:"Alle ausschalten",testSeq:"Testmodus: nacheinander ein, dann rückwärts aus (1 s Pause)",testSeqWarn:"Achtung: Die Schaltkanäle werden nacheinander eingeschaltet (1 s Pause) und danach rückwärts wieder ausgeschaltet. Angeschlossene Geräte reagieren dabei. Wirklich starten?",testWarn:"Achtung: Alle Schaltkanäle werden gleichzeitig geschaltet. Angeschlossene Geräte wie Heizung, Pumpe, Sirene oder Lautsprecher reagieren sofort. Wirklich fortfahren?",konfig:"Konfiguration",netz:"Netzwerk",status:"Status",update:"Update",
  aus:"Aus",schalter:"Schalter",rollladen:"Rollladen",auf:"Auf",zu:"Zu",stopp:"Stopp",an:"An",
  kanal:"Kanal",name:"Name",gewerk:"Gewerk",typ:"Typ",laufzeitAuf:"Laufzeit Auf (s)",laufzeitZu:"Laufzeit Zu (s)",impuls:"Impuls (s)",
  belegt:"Belegt durch Rollladen",raum:"Raum",ort:"Gerätename",ortPh:"z. B. Garage (leer = 16 Kanal Relais)",mroom:"Raum (Hauptgerät)",ortHint:"Der Gerätename ist die eindeutige Kennung für MQTT und HA und erscheint als Hauptgerät mit Firmware-Update. Ändert sich der Name, startet das Gerät neu. Die Kanäle sind eigene Geräte, die den Raum des Hauptgeräts übernehmen, solange kein eigener Raum gesetzt ist.",raumKeiner:"– kein Raum –",raumEigen:"Eigener Raum…",raumEigenPh:"Raumname eingeben",updLink:"Neue Version herunterladen, dann unten hochladen",updCur:"Installierte Version",updNew:"Neueste Version",updStatus:"Status",updCheck:"Auf Updates prüfen",updVorhanden:"Neue Version verfügbar",updAktuell:"Aktuell",updInst:"Jetzt installieren",updLaed:"Lade herunter…",updPruefe:"Prüfe…",updErrGh:"Update-Prüfung fehlgeschlagen",updManuell:"Manuell hochladen",sicherung:"Sicherung",expSec:"WLAN- und MQTT-Zugangsdaten verschlüsselt mitnehmen",passLabel:"Passphrase",passHint:"Mindestens 8 Zeichen. Ohne diese Passphrase lassen sich verschlüsselte Zugangsdaten nicht wiederherstellen.",expBtn:"Exportieren",impBtn:"Importieren",impFile:"Sicherungsdatei wählen",impPassHint:"Passphrase der Datei (nur bei verschlüsselten Dateien)",impOk:"Import erfolgreich",passFalsch:"Passphrase falsch oder Datei beschädigt",kurzPass:"Passphrase zu kurz (mind. 8 Zeichen)",raumHint:"Wird an Home Assistant übergeben und dem Gerät als Bereich zugeordnet.",speichern:"Speichern",gespeichert:"Gespeichert",fehler:"Fehler beim Speichern",
@@ -143,7 +143,7 @@ de:{relais:"Steuerung",testTitel:"Alle Kanäle testen",testHinweis:"Schaltet all
  ausEin:"AUS",
  einstellungenSp:"Einstellungen"
 },
-en:{relais:"Control",testTitel:"Test all channels",testHinweis:"Switches all switch channels on or off at once. Shutters are excluded.",testAn:"Switch all on",testAus:"Switch all off",testWarn:"Warning: all switch channels are switched at once. Connected devices such as heaters, pumps, sirens or speakers react immediately. Continue?",konfig:"Configuration",netz:"Network",status:"Status",update:"Update",
+en:{relais:"Control",testTitel:"Test all channels",testHinweis:"Switches all switch channels on or off at once. Shutters are excluded.",testAn:"Switch all on",testAus:"Switch all off",testSeq:"Test mode: switch on one after another, then off in reverse (1 s pause)",testSeqWarn:"Warning: the switch channels are turned on one after another (1 s pause), then turned off in reverse. Connected devices react during this. Start now?",testWarn:"Warning: all switch channels are switched at once. Connected devices such as heaters, pumps, sirens or speakers react immediately. Continue?",konfig:"Configuration",netz:"Network",status:"Status",update:"Update",
  aus:"Off",schalter:"Switch",rollladen:"Blind",auf:"Open",zu:"Close",stopp:"Stop",an:"On",
  kanal:"Channel",name:"Name",gewerk:"Type",typ:"Kind",laufzeitAuf:"Run time open (s)",laufzeitZu:"Run time close (s)",impuls:"Pulse (s)",
  belegt:"Used by blind",raum:"Room",ort:"Device name",ortPh:"e.g. garage (empty = 16 Kanal Relais)",mroom:"Room (main device)",ortHint:"The device name is the unique id for MQTT and HA and shows as main device with firmware update. Changing it restarts the device. Channels are separate devices and take the room of the main device unless they have their own.",raumKeiner:"– no room –",raumEigen:"Custom room…",raumEigenPh:"Enter room name",updLink:"Download new version, then upload below",updCur:"Installed version",updNew:"Latest version",updStatus:"Status",updCheck:"Check for updates",updVorhanden:"New version available",updAktuell:"Up to date",updInst:"Install now",updLaed:"Downloading…",updPruefe:"Checking…",updErrGh:"Update check failed",updManuell:"Upload manually",sicherung:"Backup",expSec:"Include Wi-Fi and MQTT credentials, encrypted",passLabel:"Passphrase",passHint:"At least 8 characters. Without this passphrase, encrypted credentials cannot be restored.",expBtn:"Export",impBtn:"Import",impFile:"Choose backup file",impPassHint:"Passphrase of the file (only for encrypted files)",impOk:"Import successful",passFalsch:"Wrong passphrase or damaged file",kurzPass:"Passphrase too short (min. 8 characters)",raumHint:"Passed to Home Assistant and used as the device area.",speichern:"Save",gespeichert:"Saved",fehler:"Could not save",
@@ -230,7 +230,7 @@ function go(v){
 function renderRelais(){
   var v=$("view");
   v.innerHTML='<h1>'+t("relais")+'</h1><div id="rbody"></div>'+
-    '<div class="section"><h2>'+t("testTitel")+'</h2><div class="card stack"><div class="hint">'+esc(t("testHinweis"))+'</div><div class="btns"><button class="btn pri" data-act="alltest" data-v="1">'+t("testAn")+'</button><button class="btn" data-act="alltest" data-v="0">'+t("testAus")+'</button></div></div></div>';
+    '<div class="section"><h2>'+t("testTitel")+'</h2><div class="card stack"><div class="hint">'+esc(t("testHinweis"))+'</div><div class="btns"><button class="btn pri" data-act="alltest" data-v="1">'+t("testAn")+'</button><button class="btn" data-act="alltest" data-v="0">'+t("testAus")+'</button></div><div class="btns" style="margin-top:10px"><button class="btn" data-act="seqtest">'+t("testSeq")+'</button></div></div></div>';
   api("GET","/api/config").then(function(c){setBrand(c.name);}).catch(function(){});
   var load=function(){
     api("GET","/api/state").then(function(s){
@@ -282,6 +282,16 @@ document.addEventListener("click",function(e){
     if(!window.confirm(t("testWarn")))return;
     ids.reduce(function(p,n){return p.then(function(){return api("POST","/api/relay?ch="+n+"&v="+(on?1:0));});},Promise.resolve())
       .then(function(){toast(t("gespeichert"));}).catch(function(){toast(t("offline"));});
+  }else if(act==="seqtest"){
+    var sids=window._swIdx||[];
+    if(!sids.length){toast(t("keineKanaele"));return;}
+    if(!window.confirm(t("testSeqWarn")))return;
+    var wait=function(){return new Promise(function(r){setTimeout(r,1000);});};
+    var step=function(n,v){return api("POST","/api/relay?ch="+n+"&v="+v);};
+    var chain=Promise.resolve();
+    sids.forEach(function(n){chain=chain.then(function(){return step(n,1);}).then(wait);});
+    sids.slice().reverse().forEach(function(n){chain=chain.then(function(){return step(n,0);}).then(wait);});
+    chain.then(function(){toast(t("gespeichert"));}).catch(function(){toast(t("offline"));});
   }else if(act==="cover"){
     api("POST","/api/cover?ch="+el.dataset.ch+"&a="+el.dataset.a).catch(function(){toast(t("offline"));});
   }
