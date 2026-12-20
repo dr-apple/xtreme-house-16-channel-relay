@@ -889,7 +889,9 @@ static void setupWeb() {
       [](AsyncWebServerRequest *req, String filename, size_t index, uint8_t *data, size_t len, bool final) {
         if (!index) {
           Serial.printf("Update: %s\n", filename.c_str());
-          Update.begin(0xFFFFFFFF);
+          // Async-Modus: ohne yield() aus dem Upload-Callback (sonst Panic im Systemkontext)
+          Update.runAsync(true);
+          Update.begin(ESP.getFreeSketchSpace());
         }
         if (!Update.hasError()) Update.write(data, len);
         if (final) Update.end(true);
