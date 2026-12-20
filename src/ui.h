@@ -121,7 +121,7 @@ var TX={
 de:{relais:"Relais",konfig:"Konfiguration",netz:"Netzwerk",status:"Status",update:"Update",
  aus:"Aus",schalter:"Schalter",rollladen:"Rollladen",auf:"Auf",zu:"Zu",stopp:"Stopp",an:"An",
  kanal:"Kanal",name:"Name",gewerk:"Gewerk",typ:"Typ",laufzeitAuf:"Laufzeit Auf (s)",laufzeitZu:"Laufzeit Zu (s)",impuls:"Impuls (s)",
- belegt:"Belegt durch Rollladen",raum:"Raum",ort:"Gerätename",ortPh:"z. B. Garage (leer = 16 Kanal Relais)",mroom:"Raum (Hauptgerät)",mroomPh:"z. B. Garage",ortHint:"Der Gerätename ist die eindeutige Kennung für MQTT und HA und erscheint als Hauptgerät mit Firmware-Update. Ändert sich der Name, startet das Gerät neu. Die Kanäle sind eigene Geräte, die den Raum des Hauptgeräts übernehmen, solange kein eigener Raum gesetzt ist.",raumKeiner:"– kein Raum –",raumEigen:"Eigener Raum…",raumEigenPh:"Raumname eingeben",updLink:"Neue Version herunterladen, dann unten hochladen",updCur:"Installierte Version",updNew:"Neueste Version",updStatus:"Status",updCheck:"Auf Updates prüfen",updVorhanden:"Neue Version verfügbar",updAktuell:"Aktuell",updInst:"Jetzt installieren",updLaed:"Lade herunter…",updPruefe:"Prüfe…",updErrGh:"Update-Prüfung fehlgeschlagen",updManuell:"Manuell hochladen",sicherung:"Sicherung",expSec:"WLAN- und MQTT-Zugangsdaten verschlüsselt mitnehmen",passLabel:"Passphrase",passHint:"Mindestens 8 Zeichen. Ohne diese Passphrase lassen sich verschlüsselte Zugangsdaten nicht wiederherstellen.",expBtn:"Exportieren",impBtn:"Importieren",impFile:"Sicherungsdatei wählen",impPassHint:"Passphrase der Datei (nur bei verschlüsselten Dateien)",impOk:"Import erfolgreich",passFalsch:"Passphrase falsch oder Datei beschädigt",kurzPass:"Passphrase zu kurz (mind. 8 Zeichen)",raumHint:"Wird an Home Assistant übergeben und dem Gerät als Bereich zugeordnet.",speichern:"Speichern",gespeichert:"Gespeichert",fehler:"Fehler beim Speichern",
+ belegt:"Belegt durch Rollladen",raum:"Raum",ort:"Gerätename",ortPh:"z. B. Garage (leer = 16 Kanal Relais)",mroom:"Raum (Hauptgerät)",ortHint:"Der Gerätename ist die eindeutige Kennung für MQTT und HA und erscheint als Hauptgerät mit Firmware-Update. Ändert sich der Name, startet das Gerät neu. Die Kanäle sind eigene Geräte, die den Raum des Hauptgeräts übernehmen, solange kein eigener Raum gesetzt ist.",raumKeiner:"– kein Raum –",raumEigen:"Eigener Raum…",raumEigenPh:"Raumname eingeben",updLink:"Neue Version herunterladen, dann unten hochladen",updCur:"Installierte Version",updNew:"Neueste Version",updStatus:"Status",updCheck:"Auf Updates prüfen",updVorhanden:"Neue Version verfügbar",updAktuell:"Aktuell",updInst:"Jetzt installieren",updLaed:"Lade herunter…",updPruefe:"Prüfe…",updErrGh:"Update-Prüfung fehlgeschlagen",updManuell:"Manuell hochladen",sicherung:"Sicherung",expSec:"WLAN- und MQTT-Zugangsdaten verschlüsselt mitnehmen",passLabel:"Passphrase",passHint:"Mindestens 8 Zeichen. Ohne diese Passphrase lassen sich verschlüsselte Zugangsdaten nicht wiederherstellen.",expBtn:"Exportieren",impBtn:"Importieren",impFile:"Sicherungsdatei wählen",impPassHint:"Passphrase der Datei (nur bei verschlüsselten Dateien)",impOk:"Import erfolgreich",passFalsch:"Passphrase falsch oder Datei beschädigt",kurzPass:"Passphrase zu kurz (mind. 8 Zeichen)",raumHint:"Wird an Home Assistant übergeben und dem Gerät als Bereich zugeordnet.",speichern:"Speichern",gespeichert:"Gespeichert",fehler:"Fehler beim Speichern",
  keineKanaele:"Noch keine Kanäle aktiv. Unter Konfiguration einrichten.",
  wlan1:"WLAN 1",wlan2:"WLAN 2",ssid:"Netzwerk (SSID)",passwort:"Passwort",gespeichertPw:"gespeichert, leer lassen zum Behalten",leerPw:"Passwort",
  mqtt:"MQTT-Server",host:"Adresse",port:"Port",benutzer:"Benutzer",mqttPass:"Passwort",
@@ -146,7 +146,7 @@ de:{relais:"Relais",konfig:"Konfiguration",netz:"Netzwerk",status:"Status",updat
 en:{relais:"Relays",konfig:"Configuration",netz:"Network",status:"Status",update:"Update",
  aus:"Off",schalter:"Switch",rollladen:"Blind",auf:"Open",zu:"Close",stopp:"Stop",an:"On",
  kanal:"Channel",name:"Name",gewerk:"Type",typ:"Kind",laufzeitAuf:"Run time open (s)",laufzeitZu:"Run time close (s)",impuls:"Pulse (s)",
- belegt:"Used by blind",raum:"Room",ort:"Device name",ortPh:"e.g. garage (empty = 16 Kanal Relais)",mroom:"Room (main device)",mroomPh:"e.g. garage",ortHint:"The device name is the unique id for MQTT and HA and shows as main device with firmware update. Changing it restarts the device. Channels are separate devices and take the room of the main device unless they have their own.",raumKeiner:"– no room –",raumEigen:"Custom room…",raumEigenPh:"Enter room name",updLink:"Download new version, then upload below",updCur:"Installed version",updNew:"Latest version",updStatus:"Status",updCheck:"Check for updates",updVorhanden:"New version available",updAktuell:"Up to date",updInst:"Install now",updLaed:"Downloading…",updPruefe:"Checking…",updErrGh:"Update check failed",updManuell:"Upload manually",sicherung:"Backup",expSec:"Include Wi-Fi and MQTT credentials, encrypted",passLabel:"Passphrase",passHint:"At least 8 characters. Without this passphrase, encrypted credentials cannot be restored.",expBtn:"Export",impBtn:"Import",impFile:"Choose backup file",impPassHint:"Passphrase of the file (only for encrypted files)",impOk:"Import successful",passFalsch:"Wrong passphrase or damaged file",kurzPass:"Passphrase too short (min. 8 characters)",raumHint:"Passed to Home Assistant and used as the device area.",speichern:"Save",gespeichert:"Saved",fehler:"Could not save",
+ belegt:"Used by blind",raum:"Room",ort:"Device name",ortPh:"e.g. garage (empty = 16 Kanal Relais)",mroom:"Room (main device)",ortHint:"The device name is the unique id for MQTT and HA and shows as main device with firmware update. Changing it restarts the device. Channels are separate devices and take the room of the main device unless they have their own.",raumKeiner:"– no room –",raumEigen:"Custom room…",raumEigenPh:"Enter room name",updLink:"Download new version, then upload below",updCur:"Installed version",updNew:"Latest version",updStatus:"Status",updCheck:"Check for updates",updVorhanden:"New version available",updAktuell:"Up to date",updInst:"Install now",updLaed:"Downloading…",updPruefe:"Checking…",updErrGh:"Update check failed",updManuell:"Upload manually",sicherung:"Backup",expSec:"Include Wi-Fi and MQTT credentials, encrypted",passLabel:"Passphrase",passHint:"At least 8 characters. Without this passphrase, encrypted credentials cannot be restored.",expBtn:"Export",impBtn:"Import",impFile:"Choose backup file",impPassHint:"Passphrase of the file (only for encrypted files)",impOk:"Import successful",passFalsch:"Wrong passphrase or damaged file",kurzPass:"Passphrase too short (min. 8 characters)",raumHint:"Passed to Home Assistant and used as the device area.",speichern:"Save",gespeichert:"Saved",fehler:"Could not save",
  keineKanaele:"No channels set up yet. Go to Configuration.",
  wlan1:"Wi-Fi 1",wlan2:"Wi-Fi 2",ssid:"Network (SSID)",passwort:"Password",gespeichertPw:"saved, leave empty to keep",leerPw:"Password",
  mqtt:"MQTT server",host:"Address",port:"Port",benutzer:"User",mqttPass:"Password",
@@ -171,7 +171,7 @@ en:{relais:"Relays",konfig:"Configuration",netz:"Network",status:"Status",update
 
 var LANG=localStorage.getItem("r16lang")||((navigator.language||"de").slice(0,2)==="de"?"de":"en");
 var THEME=localStorage.getItem("r16theme")||"auto";
-var view="relais", timer=null, cfgDraft=null, cfgNet=null, cfgSnapshot=null, cfgOrt="", cfgMRoom="";
+var view="relais", timer=null, cfgDraft=null, cfgNet=null, cfgSnapshot=null, cfgOrt="", cfgMRoom="", cfgMOwn=false;
 
 function t(k){var d=TX[LANG]||TX.de;return d[k]!==undefined?d[k]:(TX.de[k]||k);}
 function gname(g){var e=GW[g];return e?(LANG==="en"?e[1]:e[0]):"?";}
@@ -293,6 +293,7 @@ function renderKonfig(){
   api("GET","/api/config").then(function(c){
     cfgOrt=c.name||"";
     cfgMRoom=c.groom||"";
+    cfgMOwn=false;
     cfgDraft=c.ch.map(function(x){return {t:x.t,n:x.n,g:x.g,lz:x.lz,lzz:x.lzz,r:x.r||""};});
     cfgSnapshot=JSON.stringify(cfgDraft);
     drawKonfig();
@@ -343,7 +344,7 @@ function drawKonfig(){
     html+='</div>';
   });
   html+='</div>';
-  html='<div class="card" style="margin-bottom:14px"><div class="fields"><div><label for="ort">'+t("ort")+'</label><input id="ort" maxlength="24" value="'+esc(cfgOrt)+'" placeholder="'+esc(t("ortPh"))+'"></div><div><label for="mroom">'+t("mroom")+'</label><input id="mroom" maxlength="24" value="'+esc(cfgMRoom)+'" placeholder="'+esc(t("mroomPh"))+'"></div></div><div class="hint">'+esc(t("ortHint"))+'</div></div>'+html;
+  html='<div class="card" style="margin-bottom:14px"><div class="fields"><div><label for="ort">'+t("ort")+'</label><input id="ort" maxlength="24" value="'+esc(cfgOrt)+'" placeholder="'+esc(t("ortPh"))+'"></div><div><label for="mroomsel">'+t("mroom")+'</label><select id="mroomsel" data-mroom="1">'+roomOpts(cfgMRoom,cfgMOwn)+'</select><input id="mroom" maxlength="24" value="'+esc(cfgMRoom)+'" placeholder="'+esc(t("raumEigenPh"))+'" style="margin-top:8px'+(cfgMOwn||(cfgMRoom&&!isRoomPreset(cfgMRoom))?'':';display:none')+'"></div></div><div class="hint">'+esc(t("ortHint"))+'</div></div>'+html;
   $("kbody").innerHTML=html;
 }
 
@@ -356,9 +357,14 @@ document.addEventListener("click",function(e){
 });
 document.addEventListener("change",function(e){
   var el=e.target;
-  if(!el.dataset||!el.dataset.cfg||!cfgDraft)return;
   if(el.id==="ort"){cfgOrt=el.value.slice(0,24);return;}
   if(el.id==="mroom"){cfgMRoom=el.value.slice(0,24);return;}
+  if(el.id==="mroomsel"){
+    if(el.value==="__own"){cfgMRoom="";cfgMOwn=true;drawKonfig();setTimeout(function(){var f=$("mroom");if(f)f.focus();},0);}
+    else{cfgMRoom=el.value;cfgMOwn=false;drawKonfig();}
+    return;
+  }
+  if(!el.dataset||!el.dataset.cfg||!cfgDraft)return;
   var i=+el.dataset.i,k=el.dataset.cfg;
   if(k==="n")cfgDraft[i].n=el.value.slice(0,12);
   else if(k==="g"){cfgDraft[i].g=+el.value;drawKonfig();}
