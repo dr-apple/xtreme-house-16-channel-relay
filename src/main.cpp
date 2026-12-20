@@ -38,7 +38,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.15"
+#define FW_VERSION "0.1.16"
 #include "github_update.h"
 // MQTT-Kennung und Hostname: relais16 oder relais16-<gerätename>
 static String gBase = BASE_DEFAULT;
