@@ -1,0 +1,930 @@
+// relais16 - 16-Kanal-Relais-Modul (MCP23017 an I2C, Wemos D1 mini / ESP8266)
+// Eigene Firmware mit Weboberfläche: Kanäle, WLAN, MQTT, Status und Update.
+// MQTT-Discovery für Home Assistant (Topics und unique_ids wie bei der ESPHome-Version).
+
+#include <Arduino.h>
+#include <Wire.h>
+#include <EEPROM.h>
+#include <ESP8266WiFi.h>
+#include <ESP8266WiFiMulti.h>
+#include <ESP8266mDNS.h>
+#include <ArduinoOTA.h>
+#include <Updater.h>
+#include <ESPAsyncTCP.h>
+#include <ESPAsyncWebServer.h>
+#include <PubSubClient.h>
+#include <ArduinoJson.h>
+#include "ui.h"
+#include "secure_io.h"
+
+// Optional, nur lokal (nicht im Repo): Startwerte für WLAN und MQTT beim ersten Start.
+#if __has_include("secrets.h")
+#include "secrets.h"
+#define SEED_SSID1 WIFI1_SSID
+#define SEED_PASS1 WIFI1_PASS
+#define SEED_SSID2 WIFI2_SSID
+#define SEED_PASS2 WIFI2_PASS
+#define SEED_MQTT_HOST MQTT_HOST
+#define SEED_MQTT_USER MQTT_USER
+#define SEED_MQTT_PASS MQTT_PASS
+#else
+#define SEED_SSID1 ""
+#define SEED_PASS1 ""
+#define SEED_SSID2 ""
+#define SEED_PASS2 ""
+#define SEED_MQTT_HOST ""
+#define SEED_MQTT_USER ""
+#define SEED_MQTT_PASS ""
+#endif
+
+#define BASE "relais16"
+#define FW_VERSION "0.1.0"
+static const uint8_t NUM_CH = 16;
+static const uint8_t MCP_ADDR = 0x20;
+static const uint32_t CFG_MAGIC = 0x52454C34;  // "REL4" - Kanalkonfig (Layout unverändert)
+static const uint32_t NET_MAGIC = 0x4E455431;  // "NET1" - WLAN/MQTT
+static const int NET_OFF = 320;                // Offset nach der Kanalkonfig
+static const uint32_t AP_AFTER_MS = 30000;     // ohne WLAN nach 30 s Setup-Netz öffnen
+static const char *AP_SSID = "Relais16-Setup";
+static const char *AP_PASS = "relais16setup";
+
+enum : uint8_t { TYPE_AUS = 0, TYPE_SCHALTER = 1, TYPE_ROLLLADEN = 2 };
+
+struct Gewerk { const char *name; const char *icon; const char *devclass; };
+// Reihenfolge = gespeicherter Index. Neue Gewerke nur hinten anhängen.
+static const Gewerk GEWERKE[] = {
+    {"Licht", "mdi:lightbulb", ""},
+    {"Heizlüfter", "mdi:heat-wave", ""},
+    {"Elektrische Heizung", "mdi:radiator", ""},
+    {"Ventilator", "mdi:fan", ""},
+    {"Steckdose", "mdi:power-socket-de", "outlet"},
+    {"Pumpe", "mdi:pump", ""},
+    {"Rollladen", "mdi:window-shutter", "shutter"},
+    {"Frei", "mdi:toggle-switch", ""},
+    {"Garagentor", "mdi:garage", "garage"},
+    {"Ventil", "mdi:valve", ""},
+    {"Sirene", "mdi:alarm-light", ""},
+    {"Lautsprecher", "mdi:speaker", ""},
+    {"Subwoofer", "mdi:speaker-wireless", ""},
+    {"Summer", "mdi:doorbell", ""},
+    {"Türöffner", "mdi:door-open", ""},
+    {"Leinwand", "mdi:projector-screen", "shade"},
+};
+static const uint8_t NUM_GEW = sizeof(GEWERKE) / sizeof(GEWERKE[0]);
+static const uint8_t G_SUMMER = 13;
+
+struct ChCfg {
+  char name[13];
+  uint8_t gewerk;
+  uint8_t type;
+  uint8_t laufzeit;     // Sekunden Auf (bzw. Summer-Impuls)
+  uint8_t laufzeit_zu;  // Sekunden Zu (nur Rollladen)
+};
+struct Cfg {
+  uint32_t magic;
+  ChCfg ch[NUM_CH];
+};
+static Cfg cfg;
+
+struct NetCfg {
+  uint32_t magic;
+  char ssid1[33];
+  char pass1[65];
+  char ssid2[33];
+  char pass2[65];
+  char mqttHost[65];
+  uint16_t mqttPort;
+  char mqttUser[33];
+  char mqttPass[65];
+};
+static NetCfg net;
+
+struct DevCfg {
+  uint32_t magic;
+  char room[33];  // Raum für Home Assistant (suggested_area)
+};
+static DevCfg dev;
+static const int DEV_OFF = 700;
+static const uint32_t DEV_MAGIC = 0x44455631;  // "DEV1"
+
+ESP8266WiFiMulti wifiMulti;
+WiFiClient wifiClient;
+PubSubClient mqtt(wifiClient);
+AsyncWebServer server(80);
+
+static bool apOn = false;
+static uint32_t wifiLostSince = 0;
+static uint32_t lastWifiTry = 0;
+static bool restartPending = false;
+static uint32_t restartAt = 0;
+
+// ---------------------------------------------------------------- MCP23017
+static uint8_t olat[2] = {0, 0};
+
+static void mcpWrite(uint8_t reg, uint8_t v) {
+  Wire.beginTransmission(MCP_ADDR);
+  Wire.write(reg);
+  Wire.write(v);
+  Wire.endTransmission();
+}
+
+static void mcpInit() {
+  Wire.begin(4, 5);  // SDA GPIO4, SCL GPIO5
+  olat[0] = olat[1] = 0;
+  mcpWrite(0x14, 0);  // OLATA: alle aus, bevor die Pins Ausgang werden
+  mcpWrite(0x15, 0);  // OLATB
+  mcpWrite(0x00, 0);  // IODIRA: alles Ausgang
+  mcpWrite(0x01, 0);  // IODIRB
+}
+
+// Kanal i (0..15) -> Pin: Kanal 1..8 = Pins 0..7, Kanal 9..16 = Pins 15..8 (verdrahtet so)
+static uint8_t pinOf(uint8_t i) { return i < 8 ? i : 23 - i; }
+
+static void relaySet(uint8_t i, bool on) {
+  const uint8_t p = pinOf(i);
+  const uint8_t bank = p >> 3, bit = p & 7;
+  if (on) olat[bank] |= (1 << bit);
+  else olat[bank] &= ~(1 << bit);
+  mcpWrite(0x14 + bank, olat[bank]);
+}
+
+static bool relayOn(uint8_t i) {
+  const uint8_t p = pinOf(i);
+  return (olat[p >> 3] >> (p & 7)) & 1;
+}
+
+// ---------------------------------------------------------------- Gewerk-Logik
+static bool occupied(uint8_t i);
+
+static bool isRollladen(uint8_t i) {
+  return cfg.ch[i].type == TYPE_ROLLLADEN && i + 1 < NUM_CH && !occupied(i);
+}
+static bool occupied(uint8_t i) { return i > 0 && isRollladen(i - 1); }
+static bool isSummer(uint8_t i) {
+  return cfg.ch[i].type == TYPE_SCHALTER && cfg.ch[i].gewerk == G_SUMMER && !occupied(i);
+}
+static bool hasLaufzeit(uint8_t i) { return isRollladen(i) || isSummer(i); }
+static bool isSwitchLike(uint8_t i) {
+  return cfg.ch[i].type == TYPE_SCHALTER && !occupied(i);
+}
+
+static const char *compType(uint8_t g) {
+  if (g >= NUM_GEW) return "switch";
+  if (g == 0) return "light";
+  if (g == 3) return "fan";
+  if (g == 9) return "valve";
+  if (g == 10) return "siren";
+  if (g == 13 || g == 14) return "lock";
+  return "switch";
+}
+
+static String chId(uint8_t i) {
+  char b[8];
+  snprintf(b, sizeof(b), "ch%02u", i + 1);
+  return String(b);
+}
+static String rlId(uint8_t i) {
+  char b[8];
+  snprintf(b, sizeof(b), "rl%02u", i + 1);
+  return String(b);
+}
+
+// ---------------------------------------------------------------- Rollladen
+static float posv[NUM_CH];      // 0 = zu, 100 = offen, -1 unbekannt
+static bool moving[NUM_CH];
+static bool moveOpen[NUM_CH];
+static uint32_t moveStart[NUM_CH];
+static float moveFrom[NUM_CH];
+static uint32_t sumUntil[NUM_CH];  // Summer-Impuls: Ende in millis()
+
+static uint32_t runtimeMs(uint8_t i, bool open) {
+  const uint8_t s = open ? cfg.ch[i].laufzeit : cfg.ch[i].laufzeit_zu;
+  return (uint32_t)(s < 1 ? 1 : s) * 1000UL;
+}
+
+static void publishCover(uint8_t i);
+
+// Aktuelle Position: während der Fahrt aus der verstrichenen Zeit berechnet, sonst der gespeicherte Wert
+static float livePos(uint8_t i) {
+  if (!moving[i]) return posv[i];
+  const float frac = (float)(millis() - moveStart[i]) / (float)runtimeMs(i, moveOpen[i]);
+  const float p = moveOpen[i] ? moveFrom[i] + frac * 100.0f : moveFrom[i] - frac * 100.0f;
+  return p < 0 ? 0 : (p > 100 ? 100 : p);
+}
+
+static uint32_t lastLivePub[NUM_CH];
+
+static void coverStop(uint8_t i, bool updatePos) {
+  if (moving[i] && updatePos) {
+    const float el = (float)(millis() - moveStart[i]);
+    const float frac = el / (float)runtimeMs(i, moveOpen[i]);
+    float p = moveOpen[i] ? moveFrom[i] + frac * 100.0f : moveFrom[i] - frac * 100.0f;
+    posv[i] = p < 0 ? 0 : (p > 100 ? 100 : p);
+  }
+  relaySet(i, false);
+  relaySet(i + 1, false);
+  moving[i] = false;
+  publishCover(i);
+}
+
+static void coverMove(uint8_t i, bool open) {
+  if (!isRollladen(i)) return;
+  if (moving[i]) coverStop(i, true);
+  moveFrom[i] = posv[i] < 0 ? (open ? 0.0f : 100.0f) : posv[i];
+  moveOpen[i] = open;
+  moveStart[i] = millis();
+  moving[i] = true;
+  relaySet(i + 1, false);  // erst den Gegenlauf aus
+  relaySet(i, open);
+  if (!open) relaySet(i + 1, true);
+  publishCover(i);
+}
+
+static void coverTick() {
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    if (!moving[i]) continue;
+    if (millis() - lastLivePub[i] >= 1000) {  // Position während der Fahrt jede Sekunde senden
+      lastLivePub[i] = millis();
+      publishCover(i);
+    }
+    if (millis() - moveStart[i] >= runtimeMs(i, moveOpen[i])) {
+      posv[i] = moveOpen[i] ? 100 : 0;
+      coverStop(i, false);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- MQTT-Ausgabe
+static void pub(const String &topic, const String &payload, bool retain = true) {
+  mqtt.publish(topic.c_str(), payload.c_str(), retain);
+}
+
+static void publishSwitch(uint8_t i) {
+  if (!isSwitchLike(i)) return;
+  const bool on = relayOn(i);
+  pub(String(BASE) + "/" + chId(i) + "/state", on ? "ON" : "OFF");
+}
+
+static void publishCover(uint8_t i) {
+  if (!isRollladen(i)) return;
+  const String base = String(BASE) + "/" + rlId(i);
+  String st;
+  if (moving[i]) st = moveOpen[i] ? "opening" : "closing";
+  else if (posv[i] >= 99.5f) st = "open";
+  else if (posv[i] <= 0.5f) st = "closed";
+  else st = "stopped";
+  pub(base + "/state", st);
+  const float lp = livePos(i);
+  if (lp >= 0) pub(base + "/position", String((int)(lp + 0.5f)));
+}
+
+static void publishLaufzeit(uint8_t i) {
+  if (!hasLaufzeit(i)) return;
+  const String base = String(BASE) + "/" + rlId(i);
+  pub(base + "/laufzeit/state", String(cfg.ch[i].laufzeit));
+  if (isRollladen(i)) pub(base + "/laufzeit_zu/state", String(cfg.ch[i].laufzeit_zu));
+}
+
+// ---------------------------------------------------------------- Discovery
+static String devJson() {
+  String s = String("\"device\":{\"identifiers\":[\"") + BASE +
+             "\"],\"name\":\"16 Kanal Relais\",\"model\":\"MCP23017 16CH\",\"manufacturer\":\"relais-konfig\"";
+  if (dev.room[0]) s += String(",\"suggested_area\":\"") + dev.room + "\"";
+  return s + "}";
+}
+
+static void clearTopic(const String &t) { mqtt.publish(t.c_str(), "", true); }
+
+static void publishDiscovery(uint8_t i) {
+  const String id = chId(i);
+  const String rid = rlId(i);
+  const String name = String(cfg.ch[i].name);
+  const char *comp = compType(cfg.ch[i].gewerk);
+  const String uid = String(BASE) + "_" + id;
+
+  // Alle Typen außer dem aktuellen leeren (Entitätstyp wechseln)
+  static const char *types[] = {"switch", "light", "fan", "siren", "valve", "lock"};
+  for (const char *t : types) {
+    if (String(t) != comp || !isSwitchLike(i))
+      clearTopic("homeassistant/" + String(t) + "/" + uid + "/config");
+  }
+  if (isSwitchLike(i)) {
+    String p = "{\"name\":\"" + name + "\",\"unique_id\":\"" + uid + "\",\"command_topic\":\"" + BASE + "/" + id +
+               "/set\",\"state_topic\":\"" + BASE + "/" + id + "/state\",\"icon\":\"" + GEWERKE[cfg.ch[i].gewerk].icon + "\",";
+    if (String(comp) == "valve")
+      p += "\"payload_open\":\"ON\",\"payload_close\":\"OFF\",\"state_open\":\"ON\",\"state_closed\":\"OFF\",";
+    else if (String(comp) == "lock")
+      p += "\"payload_unlock\":\"ON\",\"payload_lock\":\"OFF\",\"state_unlocked\":\"ON\",\"state_locked\":\"OFF\",";
+    else
+      p += "\"payload_on\":\"ON\",\"payload_off\":\"OFF\",";
+    if (cfg.ch[i].gewerk == 4) p += "\"device_class\":\"outlet\",";
+    p += devJson() + "}";
+    pub("homeassistant/" + String(comp) + "/" + uid + "/config", p);
+  }
+
+  // Rollladen: Cover
+  const String covTopic = "homeassistant/cover/" + String(BASE) + "_" + rid + "/config";
+  if (isRollladen(i)) {
+    String p = "{\"name\":\"" + name + "\",\"unique_id\":\"" + String(BASE) + "_" + rid + "\",\"command_topic\":\"" + BASE + "/" + rid +
+               "/set\",\"state_topic\":\"" + BASE + "/" + rid + "/state\",\"position_topic\":\"" + BASE + "/" + rid +
+               "/position\",\"payload_open\":\"OPEN\",\"payload_close\":\"CLOSE\",\"payload_stop\":\"STOP\",\"icon\":\"" +
+               GEWERKE[cfg.ch[i].gewerk].icon + "\"";
+    if (GEWERKE[cfg.ch[i].gewerk].devclass[0]) p += String(",\"device_class\":\"") + GEWERKE[cfg.ch[i].gewerk].devclass + "\"";
+    p += "," + devJson() + "}";
+    pub(covTopic, p);
+  } else {
+    clearTopic(covTopic);
+  }
+
+  // Laufzeit-Zahlen (Config-Entitäten)
+  const String lzAuf = "homeassistant/number/" + String(BASE) + "_" + rid + "_laufzeit/config";
+  const String lzZu = "homeassistant/number/" + String(BASE) + "_" + rid + "_laufzeit_zu/config";
+  if (hasLaufzeit(i)) {
+    String label = name + (isSummer(i) ? " Laufzeit" : " Laufzeit Auf");
+    pub(lzAuf, "{\"name\":\"" + label + "\",\"unique_id\":\"" + String(BASE) + "_" + rid + "_laufzeit\",\"command_topic\":\"" +
+                   BASE + "/" + rid + "/laufzeit/set\",\"state_topic\":\"" + BASE + "/" + rid +
+                   "/laufzeit/state\",\"min\":1,\"max\":255,\"step\":1,\"mode\":\"box\",\"entity_category\":\"config\"," +
+                   devJson() + "}");
+  } else {
+    clearTopic(lzAuf);
+  }
+  if (isRollladen(i)) {
+    pub(lzZu, "{\"name\":\"" + name + " Laufzeit Zu\",\"unique_id\":\"" + String(BASE) + "_" + rid +
+                  "_laufzeit_zu\",\"command_topic\":\"" + BASE + "/" + rid + "/laufzeit_zu/set\",\"state_topic\":\"" + BASE +
+                  "/" + rid + "/laufzeit_zu/state\",\"min\":1,\"max\":255,\"step\":1,\"mode\":\"box\",\"entity_category\":\"config\"," +
+                  devJson() + "}");
+  } else {
+    clearTopic(lzZu);
+  }
+}
+
+static void publishAll() {
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    publishDiscovery(i);
+    publishSwitch(i);
+    publishCover(i);
+    publishLaufzeit(i);
+  }
+}
+
+// ---------------------------------------------------------------- Befehle
+static void switchCmd(uint8_t i, const String &p) {
+  if (isSummer(i)) {
+    if (p == "ON") {
+      relaySet(i, true);
+      sumUntil[i] = millis() + runtimeMs(i, true);
+    } else if (p == "OFF") {
+      sumUntil[i] = 0;
+      relaySet(i, false);
+    }
+  } else if (p == "ON") {
+    relaySet(i, true);
+  } else if (p == "OFF") {
+    relaySet(i, false);
+  }
+  publishSwitch(i);
+}
+
+static void setLaufzeit(uint8_t i, bool open, const String &p) {
+  int v = p.toInt();
+  if (v < 1) v = 1;
+  if (v > 255) v = 255;
+  if (open) cfg.ch[i].laufzeit = v;
+  else cfg.ch[i].laufzeit_zu = v;
+  EEPROM.put(0, cfg);
+  EEPROM.commit();
+  publishLaufzeit(i);
+}
+
+static void onMessage(char *topic, byte *payload, unsigned int len) {
+  String t(topic);
+  String p;
+  p.reserve(len);
+  for (unsigned int k = 0; k < len; k++) p += (char)payload[k];
+  const String pre = String(BASE) + "/";
+  if (!t.startsWith(pre)) return;
+  const String rest = t.substring(pre.length());
+  if (rest.length() < 4) return;
+  const String kind = rest.substring(0, 2);
+  const int idx = rest.substring(2, 4).toInt();
+  if (idx < 1 || idx > NUM_CH) return;
+  const uint8_t i = idx - 1;
+  if (kind == "ch" && rest.endsWith("/set")) {
+    if (isSwitchLike(i)) switchCmd(i, p);
+  } else if (kind == "rl") {
+    if (rest.endsWith("/set") && isRollladen(i)) {
+      if (p == "OPEN") coverMove(i, true);
+      else if (p == "CLOSE") coverMove(i, false);
+      else if (p == "STOP") coverStop(i, true);
+    } else if (rest.endsWith("/laufzeit/set") && hasLaufzeit(i)) {
+      setLaufzeit(i, true, p);
+    } else if (rest.endsWith("/laufzeit_zu/set") && isRollladen(i)) {
+      setLaufzeit(i, false, p);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Speicher
+static void loadDefaults() {
+  memset(&cfg, 0, sizeof(cfg));
+  cfg.magic = CFG_MAGIC;
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    snprintf(cfg.ch[i].name, sizeof(cfg.ch[i].name), "Kanal %u", i + 1);
+    cfg.ch[i].type = TYPE_AUS;
+    cfg.ch[i].laufzeit = 5;
+    cfg.ch[i].laufzeit_zu = 5;
+  }
+}
+
+static void loadConfig() {
+  EEPROM.get(0, cfg);
+  if (cfg.magic != CFG_MAGIC) loadDefaults();
+  for (uint8_t i = 0; i < NUM_CH; i++) cfg.ch[i].name[12] = 0;
+}
+
+static void saveConfig() {
+  cfg.magic = CFG_MAGIC;
+  EEPROM.put(0, cfg);
+  EEPROM.commit();
+}
+
+static void copyStr(char *dst, size_t n, const String &s) {
+  memset(dst, 0, n);
+  s.substring(0, n - 1).toCharArray(dst, n);
+}
+
+static void loadNet() {
+  EEPROM.get(NET_OFF, net);
+#ifdef FORCE_RESEED
+  net.magic = 0;  // Diagnose-Build: Netz-Einstellungen aus secrets.h neu setzen
+#endif
+  if (net.magic != NET_MAGIC) {
+    memset(&net, 0, sizeof(net));
+    net.magic = NET_MAGIC;
+    copyStr(net.ssid1, sizeof(net.ssid1), SEED_SSID1);
+    copyStr(net.pass1, sizeof(net.pass1), SEED_PASS1);
+    copyStr(net.ssid2, sizeof(net.ssid2), SEED_SSID2);
+    copyStr(net.pass2, sizeof(net.pass2), SEED_PASS2);
+    copyStr(net.mqttHost, sizeof(net.mqttHost), SEED_MQTT_HOST);
+    copyStr(net.mqttUser, sizeof(net.mqttUser), SEED_MQTT_USER);
+    copyStr(net.mqttPass, sizeof(net.mqttPass), SEED_MQTT_PASS);
+    net.mqttPort = 1883;
+  }
+  if (net.mqttPort == 0) net.mqttPort = 1883;
+}
+
+static void loadDev() {
+  EEPROM.get(DEV_OFF, dev);
+  if (dev.magic != DEV_MAGIC) {
+    memset(&dev, 0, sizeof(dev));
+    dev.magic = DEV_MAGIC;
+  }
+}
+
+static void saveDev() {
+  dev.magic = DEV_MAGIC;
+  EEPROM.put(DEV_OFF, dev);
+  EEPROM.commit();
+}
+
+static void saveNet() {
+  net.magic = NET_MAGIC;
+  EEPROM.put(NET_OFF, net);
+  EEPROM.commit();
+}
+
+// ---------------------------------------------------------------- WLAN / Setup-Netz
+static void wifiTick() {
+  if (WiFi.status() == WL_CONNECTED) {
+    wifiLostSince = 0;
+    if (apOn) {
+      WiFi.softAPdisconnect(true);
+      WiFi.mode(WIFI_STA);
+      apOn = false;
+    }
+    return;
+  }
+  if (!wifiLostSince) wifiLostSince = millis();
+  if (!apOn && millis() - wifiLostSince > AP_AFTER_MS) {
+    WiFi.mode(WIFI_AP_STA);
+    WiFi.softAP(AP_SSID, AP_PASS);
+    apOn = true;
+    Serial.println("Setup-Netz offen");
+  }
+  if (millis() - lastWifiTry > 10000) {
+    lastWifiTry = millis();
+    wifiMulti.run();
+  }
+}
+
+// ---------------------------------------------------------------- MQTT-Verbindung
+static uint32_t lastMqttTry = 0;
+
+static void mqttConnectIfNeeded() {
+  if (mqtt.connected()) return;
+  if (WiFi.status() != WL_CONNECTED) return;
+  if (millis() - lastMqttTry < 5000) return;
+  lastMqttTry = millis();
+  if (!net.mqttHost[0]) return;
+  const String cid = String(BASE) + "-" + String(ESP.getChipId(), HEX);
+  const char *user = net.mqttUser[0] ? net.mqttUser : nullptr;
+  const char *pass = net.mqttPass[0] ? net.mqttPass : nullptr;
+  if (!mqtt.connect(cid.c_str(), user, pass)) {
+    Serial.printf("MQTT Fehler %d\n", mqtt.state());
+    return;
+  }
+  Serial.println("MQTT verbunden");
+  mqtt.subscribe((String(BASE) + "/#").c_str());
+  publishAll();
+}
+
+// ---------------------------------------------------------------- Web-API
+static void scheduleRestart() {
+  restartPending = true;
+  restartAt = millis() + 1500;
+}
+
+template <typename T>
+static String jsonStr(const T &doc) {
+  String s;
+  serializeJson(doc, s);
+  return s;
+}
+
+static void sendState(AsyncWebServerRequest *req) {
+  DynamicJsonDocument d(3072);
+  JsonObject sys = d.createNestedObject("sys");
+  sys["v"] = FW_VERSION;
+  sys["up"] = millis() / 1000;
+  sys["heap"] = ESP.getFreeHeap();
+  sys["sta"] = WiFi.status() == WL_CONNECTED;
+  sys["ip"] = WiFi.localIP().toString();
+  sys["ssid"] = WiFi.SSID();
+  sys["rssi"] = WiFi.RSSI();
+  sys["ap"] = apOn;
+  sys["mqtt"] = mqtt.connected();
+  sys["reset"] = ESP.getResetReason();
+  JsonArray ch = d.createNestedArray("ch");
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    JsonObject o = ch.createNestedObject();
+    o["n"] = cfg.ch[i].name;
+    o["t"] = cfg.ch[i].type;
+    o["g"] = cfg.ch[i].gewerk;
+    o["occ"] = occupied(i);
+    o["rl"] = isRollladen(i);
+    o["sum"] = isSummer(i);
+    o["sw"] = isSwitchLike(i);
+    o["on"] = relayOn(i);
+    o["pos"] = (int)livePos(i);
+    o["mv"] = moving[i] ? (moveOpen[i] ? "o" : "c") : "";
+  }
+  req->send(200, "application/json", jsonStr(d));
+}
+
+static void sendConfig(AsyncWebServerRequest *req) {
+  DynamicJsonDocument d(3072);
+  JsonArray ch = d.createNestedArray("ch");
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    JsonObject o = ch.createNestedObject();
+    o["t"] = cfg.ch[i].type;
+    o["n"] = cfg.ch[i].name;
+    o["g"] = cfg.ch[i].gewerk;
+    o["lz"] = cfg.ch[i].laufzeit;
+    o["lzz"] = cfg.ch[i].laufzeit_zu;
+  }
+  d["room"] = dev.room;
+  JsonObject nw = d.createNestedObject("net");
+  nw["ssid1"] = net.ssid1;
+  nw["ssid2"] = net.ssid2;
+  nw["host"] = net.mqttHost;
+  nw["port"] = net.mqttPort;
+  nw["user"] = net.mqttUser;
+  nw["hasPass1"] = net.pass1[0] != 0;
+  nw["hasPass2"] = net.pass2[0] != 0;
+  nw["hasMqttPass"] = net.mqttPass[0] != 0;
+  req->send(200, "application/json", jsonStr(d));
+}
+
+// Body-Puffer für POST mit JSON. Die Bibliothek gibt _tempObject mit free() frei, daher malloc/free.
+static void bodyCollect(AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
+  if (total == 0 || total > 6144) return;
+  if (index == 0) {
+    if (req->_tempObject) free(req->_tempObject);
+    req->_tempObject = malloc(total + 1);
+  }
+  if (!req->_tempObject) return;
+  memcpy((uint8_t *)req->_tempObject + index, data, len);
+  if (index + len >= total) ((char *)req->_tempObject)[total] = 0;
+}
+
+static String takeBody(AsyncWebServerRequest *req) {
+  String s = req->_tempObject ? String((char *)req->_tempObject) : String();
+  if (req->_tempObject) free(req->_tempObject);
+  req->_tempObject = nullptr;
+  return s;
+}
+
+static bool publishAllPending = false;
+
+static void applyChannelsJson(JsonArrayConst ch) {
+  for (uint8_t i = 0; i < NUM_CH && i < ch.size(); i++) {
+    JsonObjectConst o = ch[i].as<JsonObjectConst>();
+    if (o.isNull()) continue;
+    ChCfg &c = cfg.ch[i];
+    if (o.containsKey("t")) c.type = o["t"].as<int>() % 3;
+    if (o.containsKey("n") && o["n"].is<const char *>()) copyStr(c.name, sizeof(c.name), String(o["n"].as<const char *>()));
+    if (o.containsKey("g")) {
+      int g = o["g"].as<int>();
+      c.gewerk = (g >= 0 && g < NUM_GEW) ? g : 0;
+    }
+    if (o.containsKey("lz")) {
+      int v = o["lz"].as<int>();
+      c.laufzeit = v < 1 ? 1 : (v > 255 ? 255 : v);
+    }
+    if (o.containsKey("lzz")) {
+      int v = o["lzz"].as<int>();
+      c.laufzeit_zu = v < 1 ? 1 : (v > 255 ? 255 : v);
+    }
+  }
+}
+
+static void applyConfig(AsyncWebServerRequest *req) {
+  const String body = takeBody(req);
+  DynamicJsonDocument d(4096);
+  if (deserializeJson(d, body)) {
+    req->send(400, "application/json", "{\"ok\":false}");
+    return;
+  }
+  applyChannelsJson(d["ch"].as<JsonArray>());
+  if (d.containsKey("room") && d["room"].is<const char *>()) {
+    copyStr(dev.room, sizeof(dev.room), String(d["room"].as<const char *>()));
+    saveDev();
+  }
+  saveConfig();
+  // Nicht hier veröffentlichen: MQTT-Ausgaben in der HTTP-Callback-Umgebung lösen einen Watchdog-Reset aus.
+  publishAllPending = true;
+  req->send(200, "application/json", "{\"ok\":true}");
+}
+
+static void applyNetJson(JsonObjectConst d) {
+  // Neues WLAN ohne Passwort: altes Passwort nicht übernehmen
+  if (d.containsKey("ssid1")) {
+    const String s = d["ssid1"].as<String>();
+    if (s != String(net.ssid1)) net.pass1[0] = 0;
+    copyStr(net.ssid1, sizeof(net.ssid1), s);
+  }
+  if (d.containsKey("ssid2")) {
+    const String s = d["ssid2"].as<String>();
+    if (s != String(net.ssid2)) net.pass2[0] = 0;
+    copyStr(net.ssid2, sizeof(net.ssid2), s);
+  }
+  if (d.containsKey("pass1") && String(d["pass1"].as<String>()).length()) copyStr(net.pass1, sizeof(net.pass1), d["pass1"].as<String>());
+  if (d.containsKey("pass2") && String(d["pass2"].as<String>()).length()) copyStr(net.pass2, sizeof(net.pass2), d["pass2"].as<String>());
+  if (d.containsKey("host")) copyStr(net.mqttHost, sizeof(net.mqttHost), d["host"].as<String>());
+  if (d.containsKey("port")) {
+    int p = d["port"].as<int>();
+    net.mqttPort = (p < 1 || p > 65535) ? 1883 : p;
+  }
+  if (d.containsKey("user")) copyStr(net.mqttUser, sizeof(net.mqttUser), d["user"].as<String>());
+  if (d.containsKey("mqttPass") && String(d["mqttPass"].as<String>()).length())
+    copyStr(net.mqttPass, sizeof(net.mqttPass), d["mqttPass"].as<String>());
+}
+
+static void applyNetwork(AsyncWebServerRequest *req) {
+  const String body = takeBody(req);
+  DynamicJsonDocument d(1024);
+  if (deserializeJson(d, body)) {
+    req->send(400, "application/json", "{\"ok\":false}");
+    return;
+  }
+  applyNetJson(d.as<JsonObjectConst>());
+  saveNet();
+  req->send(200, "application/json", "{\"ok\":true}");
+  scheduleRestart();
+}
+
+static bool parseIntParam(AsyncWebServerRequest *req, const char *name, int &out) {
+  if (!req->hasParam(name)) return false;
+  out = req->getParam(name)->value().toInt();
+  return true;
+}
+
+// ---------------------------------------------------------------- Export / Import
+static String configPlainJson(bool secrets) {
+  DynamicJsonDocument d(3072);
+  d["room"] = dev.room;
+  JsonArray ch = d.createNestedArray("ch");
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    JsonObject o = ch.createNestedObject();
+    o["t"] = cfg.ch[i].type;
+    o["n"] = cfg.ch[i].name;
+    o["g"] = cfg.ch[i].gewerk;
+    o["lz"] = cfg.ch[i].laufzeit;
+    o["lzz"] = cfg.ch[i].laufzeit_zu;
+  }
+  if (secrets) {
+    JsonObject nw = d.createNestedObject("net");
+    nw["ssid1"] = net.ssid1;
+    nw["pass1"] = net.pass1;
+    nw["ssid2"] = net.ssid2;
+    nw["pass2"] = net.pass2;
+    nw["host"] = net.mqttHost;
+    nw["port"] = net.mqttPort;
+    nw["user"] = net.mqttUser;
+    nw["mqttPass"] = net.mqttPass;
+  }
+  return jsonStr(d);
+}
+
+// Body: {"secrets":bool,"pass":"..."}. Antwort: Exportdatei als JSON.
+static void applyExport(AsyncWebServerRequest *req) {
+  const String body = takeBody(req);
+  DynamicJsonDocument in(512);
+  if (deserializeJson(in, body)) {
+    req->send(400, "application/json", "{\"ok\":false,\"err\":\"body\"}");
+    return;
+  }
+  const bool secrets = in["secrets"] | false;
+  const String pass = in["pass"] | "";
+  const String plain = configPlainJson(secrets);
+  if (!secrets) {
+    req->send(200, "application/json", "{\"format\":\"relais16-config\",\"version\":1,\"encrypted\":false,\"config\":" + plain + "}");
+    return;
+  }
+  if (pass.length() < 8) {
+    req->send(400, "application/json", "{\"ok\":false,\"err\":\"pass\"}");
+    return;
+  }
+  String s, iv, dt, mc;
+  if (!sealConfig(pass, (const uint8_t *)plain.c_str(), plain.length(), s, iv, dt, mc)) {
+    req->send(500, "application/json", "{\"ok\":false,\"err\":\"crypto\"}");
+    return;
+  }
+  String out = "{\"format\":\"relais16-config\",\"version\":1,\"encrypted\":true,\"kdf\":\"PBKDF2-HMAC-SHA256\",\"iter\":";
+  out += String(KDF_ITER) + ",\"salt\":\"" + s + "\",\"iv\":\"" + iv + "\",\"data\":\"" + dt + "\",\"mac\":\"" + mc + "\"}";
+  req->send(200, "application/json", out);
+}
+
+// Body: Exportdatei (verschlüsselt oder nicht) plus optional "pass".
+static void applyImport(AsyncWebServerRequest *req) {
+  const String body = takeBody(req);
+  DynamicJsonDocument d(6144);
+  if (deserializeJson(d, body) || String(d["format"] | "") != "relais16-config") {
+    req->send(400, "application/json", "{\"ok\":false,\"err\":\"format\"}");
+    return;
+  }
+  DynamicJsonDocument pd(3072);
+  JsonObjectConst root;
+  if (d["encrypted"] | false) {
+    const String pass = d["pass"] | "";
+    const size_t cap = 3000;
+    uint8_t *buf = (uint8_t *)malloc(cap);
+    size_t len = 0;
+    const bool ok = buf && openConfig(pass, d["salt"] | "", d["iv"] | "", d["data"] | "", d["mac"] | "", buf, cap, len);
+    if (!ok) {
+      if (buf) free(buf);
+      req->send(403, "application/json", "{\"ok\":false,\"err\":\"pass\"}");
+      return;
+    }
+    const DeserializationError e = deserializeJson(pd, buf, len);
+    free(buf);
+    if (e) {
+      req->send(400, "application/json", "{\"ok\":false,\"err\":\"data\"}");
+      return;
+    }
+    root = pd.as<JsonObjectConst>();
+  } else {
+    root = d["config"].as<JsonObjectConst>();
+  }
+  if (root.isNull()) {
+    req->send(400, "application/json", "{\"ok\":false,\"err\":\"data\"}");
+    return;
+  }
+  applyChannelsJson(root["ch"].as<JsonArrayConst>());
+  if (root.containsKey("room") && root["room"].is<const char *>()) {
+    copyStr(dev.room, sizeof(dev.room), String(root["room"].as<const char *>()));
+    saveDev();
+  }
+  saveConfig();
+  bool restart = false;
+  if (root.containsKey("net")) {
+    applyNetJson(root["net"].as<JsonObjectConst>());
+    saveNet();
+    restart = true;
+  }
+  publishAllPending = true;
+  req->send(200, "application/json", restart ? "{\"ok\":true,\"restart\":true}" : "{\"ok\":true,\"restart\":false}");
+  if (restart) scheduleRestart();
+}
+
+static void setupWeb() {
+  server.on("/", HTTP_GET, [](AsyncWebServerRequest *req) { req->send_P(200, "text/html; charset=utf-8", UI_HTML); });
+
+  // Alte Adressen weiterleiten
+  server.on("/relais", HTTP_GET, [](AsyncWebServerRequest *req) { req->redirect("/#relais"); });
+  server.on("/konfig", HTTP_GET, [](AsyncWebServerRequest *req) { req->redirect("/#konfig"); });
+  server.on("/laufzeit", HTTP_GET, [](AsyncWebServerRequest *req) { req->redirect("/#konfig"); });
+
+  server.on("/api/state", HTTP_GET, sendState);
+  server.on("/api/config", HTTP_GET, sendConfig);
+  server.on("/api/config", HTTP_POST, applyConfig, nullptr, bodyCollect);
+  server.on("/api/network", HTTP_POST, applyNetwork, nullptr, bodyCollect);
+  server.on("/api/export", HTTP_POST, applyExport, nullptr, bodyCollect);
+  server.on("/api/import", HTTP_POST, applyImport, nullptr, bodyCollect);
+
+  server.on("/api/relay", HTTP_POST, [](AsyncWebServerRequest *req) {
+    int ch = 0, v = 0;
+    if (parseIntParam(req, "ch", ch) && parseIntParam(req, "v", v) && ch >= 1 && ch <= NUM_CH && isSwitchLike(ch - 1)) {
+      switchCmd(ch - 1, v ? "ON" : "OFF");
+      req->send(200, "application/json", "{\"ok\":true}");
+    } else {
+      req->send(400, "application/json", "{\"ok\":false}");
+    }
+  });
+
+  server.on("/api/cover", HTTP_POST, [](AsyncWebServerRequest *req) {
+    int ch = 0;
+    if (parseIntParam(req, "ch", ch) && req->hasParam("a") && ch >= 1 && ch <= NUM_CH && isRollladen(ch - 1)) {
+      const String a = req->getParam("a")->value();
+      if (a == "open") coverMove(ch - 1, true);
+      else if (a == "close") coverMove(ch - 1, false);
+      else if (a == "stop") coverStop(ch - 1, true);
+      req->send(200, "application/json", "{\"ok\":true}");
+    } else {
+      req->send(400, "application/json", "{\"ok\":false}");
+    }
+  });
+
+  // Firmware-Update: .bin hochladen, danach Neustart
+  server.on(
+      "/api/update", HTTP_POST,
+      [](AsyncWebServerRequest *req) {
+        const bool ok = !Update.hasError();
+        req->send(ok ? 200 : 500, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
+        if (ok) scheduleRestart();
+      },
+      [](AsyncWebServerRequest *req, String filename, size_t index, uint8_t *data, size_t len, bool final) {
+        if (!index) {
+          Serial.printf("Update: %s\n", filename.c_str());
+          Update.begin(0xFFFFFFFF);
+        }
+        if (!Update.hasError()) Update.write(data, len);
+        if (final) Update.end(true);
+      });
+
+  server.onNotFound([](AsyncWebServerRequest *req) { req->send(404, "text/plain", "Not found"); });
+  server.begin();
+}
+
+// ---------------------------------------------------------------- Setup / Loop
+void setup() {
+  Serial.begin(115200);
+  delay(200);
+  Serial.println("\nrelais16 start, Version " FW_VERSION);
+  EEPROM.begin(1024);
+  loadConfig();
+  loadNet();
+  loadDev();
+#ifdef FORCE_RESEED
+  saveNet();
+#endif
+  mcpInit();
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    posv[i] = -1;
+    moving[i] = false;
+    sumUntil[i] = 0;
+  }
+  WiFi.mode(WIFI_STA);
+  WiFi.hostname(BASE);
+  WiFi.setAutoReconnect(true);
+  if (net.ssid1[0]) wifiMulti.addAP(net.ssid1, net.pass1);
+  if (net.ssid2[0]) wifiMulti.addAP(net.ssid2, net.pass2);
+  mqtt.setServer(net.mqttHost, net.mqttPort);
+  mqtt.setBufferSize(1024);
+  mqtt.setCallback(onMessage);
+  MDNS.begin(BASE);
+  ArduinoOTA.setHostname(BASE);
+  ArduinoOTA.begin();
+  setupWeb();
+}
+
+void loop() {
+  wifiTick();
+  MDNS.update();
+  ArduinoOTA.handle();
+  mqttConnectIfNeeded();
+  mqtt.loop();
+  coverTick();
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    if (sumUntil[i] && (int32_t)(millis() - sumUntil[i]) >= 0) {
+      sumUntil[i] = 0;
+      relaySet(i, false);
+      publishSwitch(i);
+    }
+  }
+  if (publishAllPending && mqtt.connected()) {
+    publishAllPending = false;
+    publishAll();
+  }
+  if (restartPending && (int32_t)(millis() - restartAt) >= 0) ESP.restart();
+}
