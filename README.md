@@ -2,7 +2,11 @@
 
 **English** · [Deutsch](README.de.md)
 
-![xtreme house](brand/logo.png)
+[![Release](https://img.shields.io/github/v/release/dr-apple/xtreme-house-16-channel-relay)](https://github.com/dr-apple/xtreme-house-16-channel-relay/releases)
+[![Platform](https://img.shields.io/badge/platform-ESP8266-informational.svg)](https://www.wemos.cc/en/latest/d1/d1_mini.html)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-MQTT%20discovery-41BDF5.svg)](https://www.home-assistant.io/integrations/mqtt/)
+
+![xtreme house 16 Channel Relay](docs/images/banner.svg)
 
 Custom firmware for a 16-channel relay module (MCP23017 over I2C, Wemos D1 mini / ESP8266).
 Configuration, Wi-Fi, MQTT and updates run in the device's web interface, no ESPHome needed.

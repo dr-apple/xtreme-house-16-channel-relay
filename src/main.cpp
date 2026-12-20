@@ -38,7 +38,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.13"
+#define FW_VERSION "0.1.14"
 #include "github_update.h"
 // MQTT-Kennung und Hostname: relais16 oder relais16-<gerätename>
 static String gBase = BASE_DEFAULT;
@@ -701,7 +701,7 @@ static String cleanName(const String &in) {
 static String slugName(const String &in) {
   String s;
   bool dash = false;
-  for (size_t i = 0; i < in.length() && s.length() < 32; i++) {
+  for (size_t i = 0; i < in.length() && s.length() < 16; i++) {
     const uint8_t c = in[i];
     if (c == 0xC3 && i + 1 < in.length()) {  // UTF-8 Umlaute
       const uint8_t d = in[++i];
