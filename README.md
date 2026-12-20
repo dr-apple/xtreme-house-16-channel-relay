@@ -11,7 +11,7 @@ Konfiguration, WLAN, MQTT und Update laufen über die Weboberfläche, ohne ESPHo
 - Export und Import der Konfiguration, Zugangsdaten optional verschlüsselt
 
 ## Erste Inbetriebnahme
-1. Gerät mit Strom versorgen. Ohne WLAN öffnet es nach 30 s das Setup-Netz `Relais16-Setup` (Passwort `relais16setup`).
+1. Gerät mit Strom versorgen. Ohne WLAN öffnet es nach 30 s das offene Setup-Netz `Relais16-Setup` (ohne Passwort). Es schaltet sich ab, sobald ein WLAN verbunden ist.
 2. Im Netz unter `http://relais16.local` oder der angezeigten IP die Netzwerk-Seite öffnen und WLAN und MQTT eintragen.
 
 ## Entwicklung

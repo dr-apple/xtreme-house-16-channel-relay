@@ -38,7 +38,7 @@
 #endif
 
 #define BASE "relais16"
-#define FW_VERSION "0.1.2"
+#define FW_VERSION "0.1.3"
 #include "github_update.h"
 static const uint8_t NUM_CH = 16;
 static const uint8_t MCP_ADDR = 0x20;
@@ -47,7 +47,6 @@ static const uint32_t NET_MAGIC = 0x4E455431;  // "NET1" - WLAN/MQTT
 static const int NET_OFF = 320;                // Offset nach der Kanalkonfig
 static const uint32_t AP_AFTER_MS = 30000;     // ohne WLAN nach 30 s Setup-Netz öffnen
 static const char *AP_SSID = "Relais16-Setup";
-static const char *AP_PASS = "relais16setup";
 
 enum : uint8_t { TYPE_AUS = 0, TYPE_SCHALTER = 1, TYPE_ROLLLADEN = 2 };
 
@@ -511,7 +510,7 @@ static void wifiTick() {
   if (!wifiLostSince) wifiLostSince = millis();
   if (!apOn && millis() - wifiLostSince > AP_AFTER_MS) {
     WiFi.mode(WIFI_AP_STA);
-    WiFi.softAP(AP_SSID, AP_PASS);
+    WiFi.softAP(AP_SSID);  // offen, nur solange kein WLAN verbunden ist
     apOn = true;
     Serial.println("Setup-Netz offen");
   }
