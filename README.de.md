@@ -6,7 +6,7 @@
 [![Platform](https://img.shields.io/badge/platform-ESP8266-informational.svg)](https://www.wemos.cc/en/latest/d1/d1_mini.html)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-MQTT%20discovery-41BDF5.svg)](https://www.home-assistant.io/integrations/mqtt/)
 
-![xtreme house 16 Channel Relay](docs/images/banner.svg)
+![xtreme house](brand/logo.png)
 
 Eigene Firmware für ein 16-Kanal-Relaismodul (MCP23017 über I2C, Wemos D1 mini / ESP8266).
 Konfiguration, WLAN, MQTT und Update laufen über die Weboberfläche, ohne ESPHome.
