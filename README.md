@@ -1,5 +1,7 @@
 # xtreme house 16 Channel Relay Module
 
+![xtreme house](brand/logo.png)
+
 Eigene Firmware für ein 16-Kanal-Relaismodul (MCP23017 über I2C, Wemos D1 mini / ESP8266).
 Konfiguration, WLAN, MQTT und Update laufen über die Weboberfläche, ohne ESPHome.
 
@@ -19,4 +21,4 @@ Konfiguration, WLAN, MQTT und Update laufen über die Weboberfläche, ohne ESPHo
 - Optional `src/secrets.h` mit `WIFI1_SSID`, `WIFI1_PASS`, `WIFI2_SSID`, `WIFI2_PASS`, `MQTT_HOST`, `MQTT_USER`, `MQTT_PASS` als Startwerte. Die Datei bleibt lokal (siehe `.gitignore`).
 
 ## Lizenz
-Noch offen.
+Privat frei nutzbar, kommerzielle Nutzung nur mit Zustimmung. Siehe [LICENSE](LICENSE). Das Logo ist davon ausgenommen.
