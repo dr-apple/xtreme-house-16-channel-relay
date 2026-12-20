@@ -4,3 +4,5 @@ src/secrets.h
 .pio/
 .vscode/
 *.bin
+# Webinstaller nutzt die Firmware aus docs/firmware
+!docs/firmware/relais16.bin

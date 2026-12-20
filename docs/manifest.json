@@ -1,0 +1,13 @@
+{
+  "name": "xtreme house 16 Channel Relay",
+  "version": "0.1.13",
+  "new_install_prompt_erase": false,
+  "builds": [
+    {
+      "chipFamily": "ESP8266",
+      "parts": [
+        { "path": "firmware/relais16.bin", "offset": 0 }
+      ]
+    }
+  ]
+}

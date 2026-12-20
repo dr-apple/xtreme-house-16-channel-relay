@@ -1,24 +1,36 @@
 # xtreme house 16 Channel Relay Module
 
+**English** · [Deutsch](README.de.md)
+
 ![xtreme house](brand/logo.png)
 
-Eigene Firmware für ein 16-Kanal-Relaismodul (MCP23017 über I2C, Wemos D1 mini / ESP8266).
-Konfiguration, WLAN, MQTT und Update laufen über die Weboberfläche, ohne ESPHome.
+Custom firmware for a 16-channel relay module (MCP23017 over I2C, Wemos D1 mini / ESP8266).
+Configuration, Wi-Fi, MQTT and updates run in the device's web interface, no ESPHome needed.
 
-## Funktionen
-- 16 Kanäle: Schalter oder Rollladen (Auf/Zu-Relais, Laufzeit und Live-Position)
-- Gewerke wie Licht, Ventilator, Sirene, Summer, Türöffner, Leinwand
-- MQTT-Discovery für Home Assistant, Raum wird als Bereich übergeben
-- Weboberfläche auf Deutsch und Englisch, hell und dunkel
-- Export und Import der Konfiguration, Zugangsdaten optional verschlüsselt
+## Install in the browser
 
-## Erste Inbetriebnahme
-1. Gerät mit Strom versorgen. Ohne WLAN öffnet es nach 30 s das offene Setup-Netz `Relais16-Setup` (ohne Passwort). Es schaltet sich ab, sobald ein WLAN verbunden ist.
-2. Im Netz unter `http://relais16.local` oder der angezeigten IP die Netzwerk-Seite öffnen und WLAN und MQTT eintragen.
+**[Open the web installer](https://dr-apple.github.io/xtreme-house-16-channel-relay/)** – works in Chrome or Edge on a desktop computer. Connect the board with a USB data cable, click install and pick the serial port. Your saved settings are kept.
 
-## Entwicklung
-- PlatformIO, Board `d1_mini`: `pio run -e d1_mini`
-- Optional `src/secrets.h` mit `WIFI1_SSID`, `WIFI1_PASS`, `WIFI2_SSID`, `WIFI2_PASS`, `MQTT_HOST`, `MQTT_USER`, `MQTT_PASS` als Startwerte. Die Datei bleibt lokal (siehe `.gitignore`).
+## Features
 
-## Lizenz
-Privat frei nutzbar, kommerzielle Nutzung nur mit Zustimmung. Siehe [LICENSE](LICENSE). Das Logo ist davon ausgenommen.
+- 16 channels: switch or shutter (up/down relays, run time and live position)
+- Device types such as light, fan, siren, buzzer, door opener and projector screen
+- MQTT discovery for Home Assistant, room is passed on as area
+- Web interface in German and English, light and dark theme
+- Export and import of the configuration, credentials optionally encrypted
+- Update check against GitHub releases, or upload a firmware file
+
+## First start
+
+1. Power the device. Without Wi-Fi it opens the open setup network `Relais16-Setup` (no password) after 30 seconds. The setup network switches off as soon as Wi-Fi is connected.
+2. Open `http://relais16.local` or the IP address shown by your router and enter Wi-Fi and MQTT on the network page.
+
+## Development
+
+- PlatformIO, board `d1_mini`: `pio run -e d1_mini`
+- Optional `src/secrets.h` with `WIFI1_SSID`, `WIFI1_PASS`, `WIFI2_SSID`, `WIFI2_PASS`, `MQTT_HOST`, `MQTT_USER`, `MQTT_PASS` as start values. The file stays local (see `.gitignore`).
+- The web installer serves `docs/firmware/relais16.bin` from GitHub Pages. Copy the new build there with each release.
+
+## License
+
+Free for private use, commercial use only with permission. See [LICENSE](LICENSE). The logo is excluded.
