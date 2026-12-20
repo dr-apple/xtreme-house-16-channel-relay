@@ -38,7 +38,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.5"
+#define FW_VERSION "0.1.6"
 #include "github_update.h"
 // MQTT-Kennung und Hostname: relais16 oder relais16-<ort>
 static String gBase = BASE_DEFAULT;
@@ -298,7 +298,9 @@ static String devJson(uint8_t i, const String &ident) {
   String s = String("\"device\":{\"identifiers\":[\"") + gBase + "_" + ident +
              "\"],\"name\":\"" + displayName(String(cfg.ch[i].name)) +
              "\",\"model\":\"16-Kanal Relais\",\"manufacturer\":\"xtreme house\"";
-  if (dev.room[i][0]) s += String(",\"suggested_area\":\"") + dev.room[i] + "\"";
+  // Bereich: Raum des Kanals, sonst der Ort des Geräts
+  const String area = dev.room[i][0] ? String(dev.room[i]) : gOrt;
+  if (area.length()) s += ",\"suggested_area\":\"" + area + "\"";
   return s + "}";
 }
 
@@ -772,7 +774,8 @@ static void publishFwDiscovery() {
   String p = String("{\"name\":\"Firmware\",\"unique_id\":\"") + gBase + "_fw\",\"state_topic\":\"" + gBase +
              "/fw/state\",\"entity_category\":\"config\",\"device_class\":\"firmware\",\"device\":{\"identifiers\":[\"" +
              gBase + "\"],\"name\":\"" + displayName(String("16 Kanal Relais")) +
-             "\",\"model\":\"16-Kanal Relais\",\"manufacturer\":\"xtreme house\"}}";
+             "\",\"model\":\"16-Kanal Relais\",\"manufacturer\":\"xtreme house\"" +
+             (gOrt.length() ? String(",\"suggested_area\":\"") + gOrt + "\"" : String("")) + "}}";
   pub("homeassistant/update/" + gBase + "_fw/config", p);
   publishFwState();
 }
