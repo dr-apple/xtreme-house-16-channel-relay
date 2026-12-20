@@ -37,9 +37,16 @@
 #define SEED_MQTT_PASS ""
 #endif
 
-#define BASE "relais16"
-#define FW_VERSION "0.1.4"
+#define BASE_DEFAULT "relais16"
+#define FW_VERSION "0.1.5"
 #include "github_update.h"
+// MQTT-Kennung und Hostname: relais16 oder relais16-<ort>
+static String gBase = BASE_DEFAULT;
+static String gOrt = "";  // Ort, z. B. Garage
+// Gerätename in HA: "<Ort> <Kanalname>" bzw. nur Kanalname ohne Ort
+static String displayName(const String &name) {
+  return gOrt.length() ? gOrt + " " + name : name;
+}
 static const uint8_t NUM_CH = 16;
 static const uint8_t MCP_ADDR = 0x20;
 static const uint32_t CFG_MAGIC = 0x52454C34;  // "REL4" - Kanalkonfig (Layout unverändert)
@@ -262,12 +269,12 @@ static void pub(const String &topic, const String &payload, bool retain = true) 
 static void publishSwitch(uint8_t i) {
   if (!isSwitchLike(i)) return;
   const bool on = relayOn(i);
-  pub(String(BASE) + "/" + chId(i) + "/state", on ? "ON" : "OFF");
+  pub(String(gBase) + "/" + chId(i) + "/state", on ? "ON" : "OFF");
 }
 
 static void publishCover(uint8_t i) {
   if (!isRollladen(i)) return;
-  const String base = String(BASE) + "/" + rlId(i);
+  const String base = String(gBase) + "/" + rlId(i);
   String st;
   if (moving[i]) st = moveOpen[i] ? "opening" : "closing";
   else if (posv[i] >= 99.5f) st = "open";
@@ -280,7 +287,7 @@ static void publishCover(uint8_t i) {
 
 static void publishLaufzeit(uint8_t i) {
   if (!hasLaufzeit(i)) return;
-  const String base = String(BASE) + "/" + rlId(i);
+  const String base = String(gBase) + "/" + rlId(i);
   pub(base + "/laufzeit/state", String(cfg.ch[i].laufzeit));
   if (isRollladen(i)) pub(base + "/laufzeit_zu/state", String(cfg.ch[i].laufzeit_zu));
 }
@@ -288,8 +295,8 @@ static void publishLaufzeit(uint8_t i) {
 // ---------------------------------------------------------------- Discovery
 // Ein HA-Gerät je Kanal (Rollladen = Auf-Kanal), Name = Kanalname, Bereich = Raum des Kanals
 static String devJson(uint8_t i, const String &ident) {
-  String s = String("\"device\":{\"identifiers\":[\"") + BASE + "_" + ident +
-             "\"],\"name\":\"" + String(cfg.ch[i].name) +
+  String s = String("\"device\":{\"identifiers\":[\"") + gBase + "_" + ident +
+             "\"],\"name\":\"" + displayName(String(cfg.ch[i].name)) +
              "\",\"model\":\"16-Kanal Relais\",\"manufacturer\":\"xtreme house\"";
   if (dev.room[i][0]) s += String(",\"suggested_area\":\"") + dev.room[i] + "\"";
   return s + "}";
@@ -302,7 +309,7 @@ static void publishDiscovery(uint8_t i) {
   const String rid = rlId(i);
   const String name = String(cfg.ch[i].name);
   const char *comp = compType(cfg.ch[i].gewerk);
-  const String uid = String(BASE) + "_" + id;
+  const String uid = String(gBase) + "_" + id;
 
   // Alle Typen außer dem aktuellen leeren (Entitätstyp wechseln)
   static const char *types[] = {"switch", "light", "fan", "siren", "valve", "lock"};
@@ -311,8 +318,8 @@ static void publishDiscovery(uint8_t i) {
       clearTopic("homeassistant/" + String(t) + "/" + uid + "/config");
   }
   if (isSwitchLike(i)) {
-    String p = "{\"name\":\"" + name + "\",\"unique_id\":\"" + uid + "\",\"command_topic\":\"" + BASE + "/" + id +
-               "/set\",\"state_topic\":\"" + BASE + "/" + id + "/state\",\"icon\":\"" + GEWERKE[cfg.ch[i].gewerk].icon + "\",";
+    String p = "{\"name\":\"" + name + "\",\"unique_id\":\"" + uid + "\",\"command_topic\":\"" + gBase + "/" + id +
+               "/set\",\"state_topic\":\"" + gBase + "/" + id + "/state\",\"icon\":\"" + GEWERKE[cfg.ch[i].gewerk].icon + "\",";
     if (String(comp) == "valve")
       p += "\"payload_open\":\"ON\",\"payload_close\":\"OFF\",\"state_open\":\"ON\",\"state_closed\":\"OFF\",";
     else if (String(comp) == "lock")
@@ -325,10 +332,10 @@ static void publishDiscovery(uint8_t i) {
   }
 
   // Rollladen: Cover
-  const String covTopic = "homeassistant/cover/" + String(BASE) + "_" + rid + "/config";
+  const String covTopic = "homeassistant/cover/" + String(gBase) + "_" + rid + "/config";
   if (isRollladen(i)) {
-    String p = "{\"name\":\"" + name + "\",\"unique_id\":\"" + String(BASE) + "_" + rid + "\",\"command_topic\":\"" + BASE + "/" + rid +
-               "/set\",\"state_topic\":\"" + BASE + "/" + rid + "/state\",\"position_topic\":\"" + BASE + "/" + rid +
+    String p = "{\"name\":\"" + name + "\",\"unique_id\":\"" + String(gBase) + "_" + rid + "\",\"command_topic\":\"" + gBase + "/" + rid +
+               "/set\",\"state_topic\":\"" + gBase + "/" + rid + "/state\",\"position_topic\":\"" + gBase + "/" + rid +
                "/position\",\"payload_open\":\"OPEN\",\"payload_close\":\"CLOSE\",\"payload_stop\":\"STOP\",\"icon\":\"" +
                GEWERKE[cfg.ch[i].gewerk].icon + "\"";
     if (GEWERKE[cfg.ch[i].gewerk].devclass[0]) p += String(",\"device_class\":\"") + GEWERKE[cfg.ch[i].gewerk].devclass + "\"";
@@ -339,20 +346,20 @@ static void publishDiscovery(uint8_t i) {
   }
 
   // Laufzeit-Zahlen (Config-Entitäten)
-  const String lzAuf = "homeassistant/number/" + String(BASE) + "_" + rid + "_laufzeit/config";
-  const String lzZu = "homeassistant/number/" + String(BASE) + "_" + rid + "_laufzeit_zu/config";
+  const String lzAuf = "homeassistant/number/" + String(gBase) + "_" + rid + "_laufzeit/config";
+  const String lzZu = "homeassistant/number/" + String(gBase) + "_" + rid + "_laufzeit_zu/config";
   if (hasLaufzeit(i)) {
     String label = name + (isSummer(i) ? " Laufzeit" : " Laufzeit Auf");
-    pub(lzAuf, "{\"name\":\"" + label + "\",\"unique_id\":\"" + String(BASE) + "_" + rid + "_laufzeit\",\"command_topic\":\"" +
-                   BASE + "/" + rid + "/laufzeit/set\",\"state_topic\":\"" + BASE + "/" + rid +
+    pub(lzAuf, "{\"name\":\"" + label + "\",\"unique_id\":\"" + String(gBase) + "_" + rid + "_laufzeit\",\"command_topic\":\"" +
+                   gBase + "/" + rid + "/laufzeit/set\",\"state_topic\":\"" + gBase + "/" + rid +
                    "/laufzeit/state\",\"min\":1,\"max\":255,\"step\":1,\"mode\":\"box\",\"entity_category\":\"config\"," +
                    devJson(i, rid) + "}");
   } else {
     clearTopic(lzAuf);
   }
   if (isRollladen(i)) {
-    pub(lzZu, "{\"name\":\"" + name + " Laufzeit Zu\",\"unique_id\":\"" + String(BASE) + "_" + rid +
-                  "_laufzeit_zu\",\"command_topic\":\"" + BASE + "/" + rid + "/laufzeit_zu/set\",\"state_topic\":\"" + BASE +
+    pub(lzZu, "{\"name\":\"" + name + " Laufzeit Zu\",\"unique_id\":\"" + String(gBase) + "_" + rid +
+                  "_laufzeit_zu\",\"command_topic\":\"" + gBase + "/" + rid + "/laufzeit_zu/set\",\"state_topic\":\"" + gBase +
                   "/" + rid + "/laufzeit_zu/state\",\"min\":1,\"max\":255,\"step\":1,\"mode\":\"box\",\"entity_category\":\"config\"," +
                   devJson(i, rid) + "}");
   } else {
@@ -360,7 +367,10 @@ static void publishDiscovery(uint8_t i) {
   }
 }
 
+static void publishFwDiscovery();
+
 static void publishAll() {
+  publishFwDiscovery();
   for (uint8_t i = 0; i < NUM_CH; i++) {
     publishDiscovery(i);
     publishSwitch(i);
@@ -403,7 +413,7 @@ static void onMessage(char *topic, byte *payload, unsigned int len) {
   String p;
   p.reserve(len);
   for (unsigned int k = 0; k < len; k++) p += (char)payload[k];
-  const String pre = String(BASE) + "/";
+  const String pre = String(gBase) + "/";
   if (!t.startsWith(pre)) return;
   const String rest = t.substring(pre.length());
   if (rest.length() < 4) return;
@@ -529,7 +539,7 @@ static void mqttConnectIfNeeded() {
   if (millis() - lastMqttTry < 5000) return;
   lastMqttTry = millis();
   if (!net.mqttHost[0]) return;
-  const String cid = String(BASE) + "-" + String(ESP.getChipId(), HEX);
+  const String cid = String(gBase) + "-" + String(ESP.getChipId(), HEX);
   const char *user = net.mqttUser[0] ? net.mqttUser : nullptr;
   const char *pass = net.mqttPass[0] ? net.mqttPass : nullptr;
   if (!mqtt.connect(cid.c_str(), user, pass)) {
@@ -537,7 +547,7 @@ static void mqttConnectIfNeeded() {
     return;
   }
   Serial.println("MQTT verbunden");
-  mqtt.subscribe((String(BASE) + "/#").c_str());
+  mqtt.subscribe((String(gBase) + "/#").c_str());
   publishAll();
 }
 
@@ -586,6 +596,8 @@ static void sendState(AsyncWebServerRequest *req) {
 
 static void sendConfig(AsyncWebServerRequest *req) {
   DynamicJsonDocument d(3072);
+  d["ort"] = gOrt;
+  d["id"] = gBase;
   JsonArray ch = d.createNestedArray("ch");
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
@@ -660,6 +672,111 @@ static void applyChannelsJson(JsonArrayConst ch) {
   }
 }
 
+// ---------------------------------------------------------------- Ort / MQTT-Kennung
+struct NameCfg {
+  uint32_t magic;
+  char ort[25];
+};
+static const int NAME_OFF = 980;
+static const uint32_t NAME_MAGIC = 0x4E414D31;  // "NAM1"
+static bool renamePending = false;
+static String renameTo = "";
+
+static String cleanOrt(const String &in) {
+  String o;
+  for (size_t i = 0; i < in.length() && o.length() < 24; i++) {
+    const char c = in[i];
+    if (c == '"' || c == '\\' || (uint8_t)c < 32) continue;
+    o += c;
+  }
+  o.trim();
+  return o;
+}
+
+// "Küche Ost" -> "kueche-ost", nur Kleinbuchstaben, Ziffern und Bindestrich
+static String slugOrt(const String &in) {
+  String s;
+  bool dash = false;
+  for (size_t i = 0; i < in.length() && s.length() < 16; i++) {
+    const uint8_t c = in[i];
+    if (c == 0xC3 && i + 1 < in.length()) {  // UTF-8 Umlaute
+      const uint8_t d = in[++i];
+      const char *r = nullptr;
+      if (d == 0xA4 || d == 0x84) r = "ae";
+      else if (d == 0xB6 || d == 0x96) r = "oe";
+      else if (d == 0xBC || d == 0x9C) r = "ue";
+      else if (d == 0x9F) r = "ss";
+      if (r) { s += r; dash = false; }
+      else if (!dash && s.length()) { s += '-'; dash = true; }
+      continue;
+    }
+    if (c >= 'A' && c <= 'Z') { s += (char)(c + 32); dash = false; }
+    else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) { s += (char)c; dash = false; }
+    else if (!dash && s.length()) { s += '-'; dash = true; }
+  }
+  while (s.length() && s[s.length() - 1] == '-') s.remove(s.length() - 1);
+  return s;
+}
+
+static String baseFor(const String &ort) {
+  const String slug = slugOrt(ort);
+  return slug.length() ? String(BASE_DEFAULT) + "-" + slug : String(BASE_DEFAULT);
+}
+
+static void loadName() {
+  NameCfg n;
+  EEPROM.get(NAME_OFF, n);
+  if (n.magic == NAME_MAGIC) { n.ort[24] = 0; gOrt = n.ort; }
+  else gOrt = "";
+  gBase = baseFor(gOrt);
+}
+
+static void saveName(const String &ort) {
+  NameCfg n;
+  memset(&n, 0, sizeof(n));
+  n.magic = NAME_MAGIC;
+  copyStr(n.ort, sizeof(n.ort), ort);
+  EEPROM.put(NAME_OFF, n);
+  EEPROM.commit();
+}
+
+static void setOrt(const String &raw) {
+  const String ort = cleanOrt(raw);
+  if (ort == gOrt) return;
+  renameTo = ort;
+  renamePending = true;
+}
+
+// Alte Discovery-Einträge leeren, damit in HA keine Geister-Entitäten übrig bleiben
+static void clearDiscovery(const String &base) {
+  static const char *comps[] = {"light", "switch", "fan", "valve", "siren", "lock"};
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    for (const char *c : comps) clearTopic("homeassistant/" + String(c) + "/" + base + "_" + chId(i) + "/config");
+    const String rid = rlId(i);
+    clearTopic("homeassistant/cover/" + base + "_" + rid + "/config");
+    clearTopic("homeassistant/number/" + base + "_" + rid + "_laufzeit/config");
+    clearTopic("homeassistant/number/" + base + "_" + rid + "_laufzeit_zu/config");
+  }
+  clearTopic("homeassistant/update/" + base + "_fw/config");
+}
+
+// Firmware-Stand für HA: installierte und neueste Version aus der GitHub-Prüfung
+static void publishFwState() {
+  const String latest = updLatest.length() ? updLatest : String(FW_VERSION);
+  String p = String("{\"installed_version\":\"") + FW_VERSION + "\",\"latest_version\":\"" + latest +
+             "\",\"release_url\":\"https://github.com/" UPD_REPO "/releases\"}";
+  pub(gBase + "/fw/state", p);
+}
+
+static void publishFwDiscovery() {
+  String p = String("{\"name\":\"Firmware\",\"unique_id\":\"") + gBase + "_fw\",\"state_topic\":\"" + gBase +
+             "/fw/state\",\"entity_category\":\"config\",\"device_class\":\"firmware\",\"device\":{\"identifiers\":[\"" +
+             gBase + "\"],\"name\":\"" + displayName(String("16 Kanal Relais")) +
+             "\",\"model\":\"16-Kanal Relais\",\"manufacturer\":\"xtreme house\"}}";
+  pub("homeassistant/update/" + gBase + "_fw/config", p);
+  publishFwState();
+}
+
 static void applyConfig(AsyncWebServerRequest *req) {
   const String body = takeBody(req);
   DynamicJsonDocument d(4096);
@@ -672,8 +789,10 @@ static void applyConfig(AsyncWebServerRequest *req) {
   saveDev();
   saveConfig();
   // Nicht hier veröffentlichen: MQTT-Ausgaben in der HTTP-Callback-Umgebung lösen einen Watchdog-Reset aus.
+  if (d["ort"].is<const char *>()) setOrt(String(d["ort"].as<const char *>()));
   publishAllPending = true;
-  req->send(200, "application/json", "{\"ok\":true}");
+  if (renamePending) req->send(200, "application/json", "{\"ok\":true,\"restart\":true}");
+  else req->send(200, "application/json", "{\"ok\":true}");
 }
 
 static void applyNetJson(JsonObjectConst d) {
@@ -909,6 +1028,7 @@ void setup() {
   loadConfig();
   loadNet();
   loadDev();
+  loadName();
 #ifdef FORCE_RESEED
   saveNet();
 #endif
@@ -919,15 +1039,15 @@ void setup() {
     sumUntil[i] = 0;
   }
   WiFi.mode(WIFI_STA);
-  WiFi.hostname(BASE);
+  WiFi.hostname(gBase.c_str());
   WiFi.setAutoReconnect(true);
   if (net.ssid1[0]) wifiMulti.addAP(net.ssid1, net.pass1);
   if (net.ssid2[0]) wifiMulti.addAP(net.ssid2, net.pass2);
   mqtt.setServer(net.mqttHost, net.mqttPort);
   mqtt.setBufferSize(1024);
   mqtt.setCallback(onMessage);
-  MDNS.begin(BASE);
-  ArduinoOTA.setHostname(BASE);
+  MDNS.begin(gBase.c_str());
+  ArduinoOTA.setHostname(gBase.c_str());
   ArduinoOTA.begin();
   setupWeb();
 }
@@ -944,6 +1064,22 @@ void loop() {
       sumUntil[i] = 0;
       relaySet(i, false);
       publishSwitch(i);
+    }
+  }
+  if (renamePending) {
+    renamePending = false;
+    if (mqtt.connected()) clearDiscovery(gBase);  // solange der alte Name gilt
+    saveName(renameTo);
+    gOrt = renameTo;
+    gBase = baseFor(gOrt);
+    scheduleRestart();
+    Serial.println("Ort geändert, Neustart");
+  }
+  {
+    static uint32_t fwPubAt = 0;
+    if (mqtt.connected() && millis() - fwPubAt > 60000) {
+      fwPubAt = millis();
+      publishFwState();
     }
   }
   if (publishAllPending && mqtt.connected()) {

@@ -120,7 +120,7 @@ var TX={
 de:{relais:"Relais",konfig:"Konfiguration",netz:"Netzwerk",status:"Status",update:"Update",
  aus:"Aus",schalter:"Schalter",rollladen:"Rollladen",auf:"Auf",zu:"Zu",stopp:"Stopp",an:"An",
  kanal:"Kanal",name:"Name",gewerk:"Gewerk",typ:"Typ",laufzeitAuf:"Laufzeit Auf (s)",laufzeitZu:"Laufzeit Zu (s)",impuls:"Impuls (s)",
- belegt:"Belegt durch Rollladen",raum:"Raum",raumKeiner:"– kein Raum –",raumEigen:"Eigener Raum…",raumEigenPh:"Raumname eingeben",updLink:"Neue Version herunterladen, dann unten hochladen",updCur:"Installierte Version",updNew:"Neueste Version",updStatus:"Status",updCheck:"Auf Updates prüfen",updVorhanden:"Neue Version verfügbar",updAktuell:"Aktuell",updInst:"Jetzt installieren",updLaed:"Lade herunter…",updPruefe:"Prüfe…",updErrGh:"Update-Prüfung fehlgeschlagen",updManuell:"Manuell hochladen",sicherung:"Sicherung",expSec:"WLAN- und MQTT-Zugangsdaten verschlüsselt mitnehmen",passLabel:"Passphrase",passHint:"Mindestens 8 Zeichen. Ohne diese Passphrase lassen sich verschlüsselte Zugangsdaten nicht wiederherstellen.",expBtn:"Exportieren",impBtn:"Importieren",impFile:"Sicherungsdatei wählen",impPassHint:"Passphrase der Datei (nur bei verschlüsselten Dateien)",impOk:"Import erfolgreich",passFalsch:"Passphrase falsch oder Datei beschädigt",kurzPass:"Passphrase zu kurz (mind. 8 Zeichen)",raumHint:"Wird an Home Assistant übergeben und dem Gerät als Bereich zugeordnet.",speichern:"Speichern",gespeichert:"Gespeichert",fehler:"Fehler beim Speichern",
+ belegt:"Belegt durch Rollladen",raum:"Raum",ort:"Ort",ortPh:"z. B. Garage",ortHint:"Der Ort steht in HA vor dem Gerätenamen (z. B. „Garage Rollladen 1“) und ist Teil der MQTT-Kennung. Eine Änderung startet das Gerät neu. Ohne Ort bleibt alles beim Alten.",raumKeiner:"– kein Raum –",raumEigen:"Eigener Raum…",raumEigenPh:"Raumname eingeben",updLink:"Neue Version herunterladen, dann unten hochladen",updCur:"Installierte Version",updNew:"Neueste Version",updStatus:"Status",updCheck:"Auf Updates prüfen",updVorhanden:"Neue Version verfügbar",updAktuell:"Aktuell",updInst:"Jetzt installieren",updLaed:"Lade herunter…",updPruefe:"Prüfe…",updErrGh:"Update-Prüfung fehlgeschlagen",updManuell:"Manuell hochladen",sicherung:"Sicherung",expSec:"WLAN- und MQTT-Zugangsdaten verschlüsselt mitnehmen",passLabel:"Passphrase",passHint:"Mindestens 8 Zeichen. Ohne diese Passphrase lassen sich verschlüsselte Zugangsdaten nicht wiederherstellen.",expBtn:"Exportieren",impBtn:"Importieren",impFile:"Sicherungsdatei wählen",impPassHint:"Passphrase der Datei (nur bei verschlüsselten Dateien)",impOk:"Import erfolgreich",passFalsch:"Passphrase falsch oder Datei beschädigt",kurzPass:"Passphrase zu kurz (mind. 8 Zeichen)",raumHint:"Wird an Home Assistant übergeben und dem Gerät als Bereich zugeordnet.",speichern:"Speichern",gespeichert:"Gespeichert",fehler:"Fehler beim Speichern",
  keineKanaele:"Noch keine Kanäle aktiv. Unter Konfiguration einrichten.",
  wlan1:"WLAN 1",wlan2:"WLAN 2",ssid:"Netzwerk (SSID)",passwort:"Passwort",gespeichertPw:"gespeichert, leer lassen zum Behalten",leerPw:"Passwort",
  mqtt:"MQTT-Server",host:"Adresse",port:"Port",benutzer:"Benutzer",mqttPass:"Passwort",
@@ -145,7 +145,7 @@ de:{relais:"Relais",konfig:"Konfiguration",netz:"Netzwerk",status:"Status",updat
 en:{relais:"Relays",konfig:"Configuration",netz:"Network",status:"Status",update:"Update",
  aus:"Off",schalter:"Switch",rollladen:"Blind",auf:"Open",zu:"Close",stopp:"Stop",an:"On",
  kanal:"Channel",name:"Name",gewerk:"Type",typ:"Kind",laufzeitAuf:"Run time open (s)",laufzeitZu:"Run time close (s)",impuls:"Pulse (s)",
- belegt:"Used by blind",raum:"Room",raumKeiner:"– no room –",raumEigen:"Custom room…",raumEigenPh:"Enter room name",updLink:"Download new version, then upload below",updCur:"Installed version",updNew:"Latest version",updStatus:"Status",updCheck:"Check for updates",updVorhanden:"New version available",updAktuell:"Up to date",updInst:"Install now",updLaed:"Downloading…",updPruefe:"Checking…",updErrGh:"Update check failed",updManuell:"Upload manually",sicherung:"Backup",expSec:"Include Wi-Fi and MQTT credentials, encrypted",passLabel:"Passphrase",passHint:"At least 8 characters. Without this passphrase, encrypted credentials cannot be restored.",expBtn:"Export",impBtn:"Import",impFile:"Choose backup file",impPassHint:"Passphrase of the file (only for encrypted files)",impOk:"Import successful",passFalsch:"Wrong passphrase or damaged file",kurzPass:"Passphrase too short (min. 8 characters)",raumHint:"Passed to Home Assistant and used as the device area.",speichern:"Save",gespeichert:"Saved",fehler:"Could not save",
+ belegt:"Used by blind",raum:"Room",ort:"Location",ortPh:"e.g. garage",ortHint:"The location is put in front of the device name in HA (e.g. “Garage Rollladen 1”) and is part of the MQTT id. Changing it restarts the device. Without a location nothing changes.",raumKeiner:"– no room –",raumEigen:"Custom room…",raumEigenPh:"Enter room name",updLink:"Download new version, then upload below",updCur:"Installed version",updNew:"Latest version",updStatus:"Status",updCheck:"Check for updates",updVorhanden:"New version available",updAktuell:"Up to date",updInst:"Install now",updLaed:"Downloading…",updPruefe:"Checking…",updErrGh:"Update check failed",updManuell:"Upload manually",sicherung:"Backup",expSec:"Include Wi-Fi and MQTT credentials, encrypted",passLabel:"Passphrase",passHint:"At least 8 characters. Without this passphrase, encrypted credentials cannot be restored.",expBtn:"Export",impBtn:"Import",impFile:"Choose backup file",impPassHint:"Passphrase of the file (only for encrypted files)",impOk:"Import successful",passFalsch:"Wrong passphrase or damaged file",kurzPass:"Passphrase too short (min. 8 characters)",raumHint:"Passed to Home Assistant and used as the device area.",speichern:"Save",gespeichert:"Saved",fehler:"Could not save",
  keineKanaele:"No channels set up yet. Go to Configuration.",
  wlan1:"Wi-Fi 1",wlan2:"Wi-Fi 2",ssid:"Network (SSID)",passwort:"Password",gespeichertPw:"saved, leave empty to keep",leerPw:"Password",
  mqtt:"MQTT server",host:"Address",port:"Port",benutzer:"User",mqttPass:"Password",
@@ -170,7 +170,7 @@ en:{relais:"Relays",konfig:"Configuration",netz:"Network",status:"Status",update
 
 var LANG=localStorage.getItem("r16lang")||((navigator.language||"de").slice(0,2)==="de"?"de":"en");
 var THEME=localStorage.getItem("r16theme")||"auto";
-var view="relais", timer=null, cfgDraft=null, cfgNet=null, cfgSnapshot=null;
+var view="relais", timer=null, cfgDraft=null, cfgNet=null, cfgSnapshot=null, cfgOrt="";
 
 function t(k){var d=TX[LANG]||TX.de;return d[k]!==undefined?d[k]:(TX.de[k]||k);}
 function gname(g){var e=GW[g];return e?(LANG==="en"?e[1]:e[0]):"?";}
@@ -290,6 +290,7 @@ function renderKonfig(){
   $("saveBtn").textContent=t("speichern");
   $("saveBtn").disabled=false;
   api("GET","/api/config").then(function(c){
+    cfgOrt=c.ort||"";
     cfgDraft=c.ch.map(function(x){return {t:x.t,n:x.n,g:x.g,lz:x.lz,lzz:x.lzz,r:x.r||""};});
     cfgSnapshot=JSON.stringify(cfgDraft);
     drawKonfig();
@@ -340,6 +341,7 @@ function drawKonfig(){
     html+='</div>';
   });
   html+='</div>';
+  html='<div class="card" style="margin-bottom:14px"><div class="fields one"><div><label for="ort">'+t("ort")+'</label><input id="ort" maxlength="24" value="'+esc(cfgOrt)+'" placeholder="'+esc(t("ortPh"))+'"></div></div><div class="hint">'+esc(t("ortHint"))+'</div></div>'+html;
   $("kbody").innerHTML=html;
 }
 
@@ -353,6 +355,7 @@ document.addEventListener("click",function(e){
 document.addEventListener("change",function(e){
   var el=e.target;
   if(!el.dataset||!el.dataset.cfg||!cfgDraft)return;
+  if(el.id==="ort"){cfgOrt=el.value;return;}
   var i=+el.dataset.i,k=el.dataset.cfg;
   if(k==="n")cfgDraft[i].n=el.value.slice(0,12);
   else if(k==="g"){cfgDraft[i].g=+el.value;drawKonfig();}
@@ -401,9 +404,10 @@ document.addEventListener("click",function(e){
 
 function saveKonfig(){
   var btn=$("saveBtn");btn.disabled=true;
-  var body={ch:cfgDraft.map(function(c){return {t:c.t,n:c.n,g:c.g,lz:c.lz,lzz:c.lzz,r:c.r};})};
-  api("POST","/api/config",body).then(function(){
+  var body={ort:cfgOrt,ch:cfgDraft.map(function(c){return {t:c.t,n:c.n,g:c.g,lz:c.lz,lzz:c.lzz,r:c.r};})};
+  api("POST","/api/config",body).then(function(r){
     cfgSnapshot=JSON.stringify(cfgDraft);
+    if(r&&r.restart){restarting(t("neustart"));return;}
     toast(t("gespeichert"));
   }).catch(function(){toast(t("fehler"));}).then(function(){btn.disabled=false;});
 }
