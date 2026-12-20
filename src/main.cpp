@@ -38,14 +38,14 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.6"
+#define FW_VERSION "0.1.7"
 #include "github_update.h"
-// MQTT-Kennung und Hostname: relais16 oder relais16-<ort>
+// MQTT-Kennung und Hostname: relais16 oder relais16-<gerätename>
 static String gBase = BASE_DEFAULT;
-static String gOrt = "";  // Ort, z. B. Garage
-// Gerätename in HA: "<Ort> <Kanalname>" bzw. nur Kanalname ohne Ort
+static String gMainName = "";  // Gerätename (leer = 16 Kanal Relais), bildet die MQTT-Kennung
+static String gMainRoom = "";  // Raum des Hauptgeräts in HA
 static String displayName(const String &name) {
-  return gOrt.length() ? gOrt + " " + name : name;
+  return name;
 }
 static const uint8_t NUM_CH = 16;
 static const uint8_t MCP_ADDR = 0x20;
@@ -299,7 +299,7 @@ static String devJson(uint8_t i, const String &ident) {
              "\"],\"name\":\"" + displayName(String(cfg.ch[i].name)) +
              "\",\"model\":\"16-Kanal Relais\",\"manufacturer\":\"xtreme house\"";
   // Bereich: Raum des Kanals, sonst der Ort des Geräts
-  const String area = dev.room[i][0] ? String(dev.room[i]) : gOrt;
+  const String area = dev.room[i][0] ? String(dev.room[i]) : gMainRoom;
   if (area.length()) s += ",\"suggested_area\":\"" + area + "\"";
   return s + "}";
 }
@@ -598,8 +598,9 @@ static void sendState(AsyncWebServerRequest *req) {
 
 static void sendConfig(AsyncWebServerRequest *req) {
   DynamicJsonDocument d(3072);
-  d["ort"] = gOrt;
   d["id"] = gBase;
+  d["name"] = gMainName;
+  d["groom"] = gMainRoom;
   JsonArray ch = d.createNestedArray("ch");
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
@@ -674,17 +675,18 @@ static void applyChannelsJson(JsonArrayConst ch) {
   }
 }
 
-// ---------------------------------------------------------------- Ort / MQTT-Kennung
+// ---------------------------------------------------------------- Gerätename / MQTT-Kennung
 struct NameCfg {
   uint32_t magic;
-  char ort[25];
+  char ort[25];     // nicht mehr benutzt, bleibt für die Speicherstruktur
+  char gname[25];   // Gerätename des Hauptgeräts
+  char groom[25];   // Raum des Hauptgeräts
 };
-static const int NAME_OFF = 980;
+static const int NAME_OFF = 980;  // EEPROM bis 2048 Byte erweitert
 static const uint32_t NAME_MAGIC = 0x4E414D31;  // "NAM1"
 static bool renamePending = false;
-static String renameTo = "";
 
-static String cleanOrt(const String &in) {
+static String cleanName(const String &in) {
   String o;
   for (size_t i = 0; i < in.length() && o.length() < 24; i++) {
     const char c = in[i];
@@ -696,7 +698,7 @@ static String cleanOrt(const String &in) {
 }
 
 // "Küche Ost" -> "kueche-ost", nur Kleinbuchstaben, Ziffern und Bindestrich
-static String slugOrt(const String &in) {
+static String slugName(const String &in) {
   String s;
   bool dash = false;
   for (size_t i = 0; i < in.length() && s.length() < 16; i++) {
@@ -720,33 +722,43 @@ static String slugOrt(const String &in) {
   return s;
 }
 
-static String baseFor(const String &ort) {
-  const String slug = slugOrt(ort);
+static String baseFor(const String &name) {
+  const String slug = slugName(name);
   return slug.length() ? String(BASE_DEFAULT) + "-" + slug : String(BASE_DEFAULT);
+}
+
+// Nicht beschriebene EEPROM-Bytes sind 0xFF: als leer werten
+static String eepStr(const char *src, size_t n) {
+  String s;
+  for (size_t i = 0; i < n - 1 && src[i] && (uint8_t)src[i] != 0xFF; i++) s += src[i];
+  return s;
 }
 
 static void loadName() {
   NameCfg n;
   EEPROM.get(NAME_OFF, n);
-  if (n.magic == NAME_MAGIC) { n.ort[24] = 0; gOrt = n.ort; }
-  else gOrt = "";
-  gBase = baseFor(gOrt);
+  if (n.magic == NAME_MAGIC) {
+    gMainName = eepStr(n.gname, sizeof(n.gname));
+    gMainRoom = eepStr(n.groom, sizeof(n.groom));
+  } else {
+    gMainName = "";
+    gMainRoom = "";
+  }
+  gBase = baseFor(gMainName);
 }
 
-static void saveName(const String &ort) {
+static void saveName(const String &mname, const String &mroom) {
   NameCfg n;
   memset(&n, 0, sizeof(n));
   n.magic = NAME_MAGIC;
-  copyStr(n.ort, sizeof(n.ort), ort);
+  copyStr(n.gname, sizeof(n.gname), mname);
+  copyStr(n.groom, sizeof(n.groom), mroom);
   EEPROM.put(NAME_OFF, n);
   EEPROM.commit();
 }
 
-static void setOrt(const String &raw) {
-  const String ort = cleanOrt(raw);
-  if (ort == gOrt) return;
-  renameTo = ort;
-  renamePending = true;
+static String mainTitle() {
+  return gMainName.length() ? gMainName : String("16 Kanal Relais");
 }
 
 // Alte Discovery-Einträge leeren, damit in HA keine Geister-Entitäten übrig bleiben
@@ -770,12 +782,16 @@ static void publishFwState() {
   pub(gBase + "/fw/state", p);
 }
 
+static String mainArea() {
+  return gMainRoom;
+}
+
 static void publishFwDiscovery() {
   String p = String("{\"name\":\"Firmware\",\"unique_id\":\"") + gBase + "_fw\",\"state_topic\":\"" + gBase +
              "/fw/state\",\"entity_category\":\"config\",\"device_class\":\"firmware\",\"device\":{\"identifiers\":[\"" +
-             gBase + "\"],\"name\":\"" + displayName(String("16 Kanal Relais")) +
+             gBase + "\"],\"name\":\"" + mainTitle() +
              "\",\"model\":\"16-Kanal Relais\",\"manufacturer\":\"xtreme house\"" +
-             (gOrt.length() ? String(",\"suggested_area\":\"") + gOrt + "\"" : String("")) + "}}";
+             (mainArea().length() ? String(",\"suggested_area\":\"") + mainArea() + "\"" : String("")) + "}}";
   pub("homeassistant/update/" + gBase + "_fw/config", p);
   publishFwState();
 }
@@ -792,7 +808,17 @@ static void applyConfig(AsyncWebServerRequest *req) {
   saveDev();
   saveConfig();
   // Nicht hier veröffentlichen: MQTT-Ausgaben in der HTTP-Callback-Umgebung lösen einen Watchdog-Reset aus.
-  if (d["ort"].is<const char *>()) setOrt(String(d["ort"].as<const char *>()));
+  if (d["name"].is<const char *>() || d["groom"].is<const char *>()) {
+    const String nm = d["name"].is<const char *>() ? cleanName(String(d["name"].as<const char *>())) : gMainName;
+    const String rm = d["groom"].is<const char *>() ? cleanName(String(d["groom"].as<const char *>())) : gMainRoom;
+    if (nm != gMainName || rm != gMainRoom) {
+      const bool slugChanged = baseFor(nm) != gBase;  // nur dann neue MQTT-Kennung
+      gMainName = nm;
+      gMainRoom = rm;
+      if (slugChanged) renamePending = true;
+      else saveName(gMainName, gMainRoom);
+    }
+  }
   publishAllPending = true;
   if (renamePending) req->send(200, "application/json", "{\"ok\":true,\"restart\":true}");
   else req->send(200, "application/json", "{\"ok\":true}");
@@ -1027,7 +1053,7 @@ void setup() {
   Serial.begin(115200);
   delay(200);
   Serial.println("\nrelais16 start, Version " FW_VERSION);
-  EEPROM.begin(1024);
+  EEPROM.begin(2048);
   loadConfig();
   loadNet();
   loadDev();
@@ -1072,11 +1098,10 @@ void loop() {
   if (renamePending) {
     renamePending = false;
     if (mqtt.connected()) clearDiscovery(gBase);  // solange der alte Name gilt
-    saveName(renameTo);
-    gOrt = renameTo;
-    gBase = baseFor(gOrt);
+    saveName(gMainName, gMainRoom);
+    gBase = baseFor(gMainName);
     scheduleRestart();
-    Serial.println("Ort geändert, Neustart");
+    Serial.println("Gerätename geändert, Neustart");
   }
   {
     static uint32_t fwPubAt = 0;
