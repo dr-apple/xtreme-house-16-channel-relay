@@ -38,7 +38,8 @@
 #endif
 
 #define BASE "relais16"
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.1.1"
+#include "github_update.h"
 static const uint8_t NUM_CH = 16;
 static const uint8_t MCP_ADDR = 0x20;
 static const uint32_t CFG_MAGIC = 0x52454C34;  // "REL4" - Kanalkonfig (Layout unverändert)
@@ -99,13 +100,13 @@ struct NetCfg {
 };
 static NetCfg net;
 
-struct DevCfg {
+struct RoomCfg {
   uint32_t magic;
-  char room[33];  // Raum für Home Assistant (suggested_area)
+  char room[NUM_CH][17];  // Raum pro Kanal (= Gerät), für Home Assistant (suggested_area)
 };
-static DevCfg dev;
+static RoomCfg dev;
 static const int DEV_OFF = 700;
-static const uint32_t DEV_MAGIC = 0x44455631;  // "DEV1"
+static const uint32_t DEV_MAGIC = 0x44455632;  // "DEV2"
 
 ESP8266WiFiMulti wifiMulti;
 WiFiClient wifiClient;
@@ -286,10 +287,12 @@ static void publishLaufzeit(uint8_t i) {
 }
 
 // ---------------------------------------------------------------- Discovery
-static String devJson() {
-  String s = String("\"device\":{\"identifiers\":[\"") + BASE +
-             "\"],\"name\":\"16 Kanal Relais\",\"model\":\"MCP23017 16CH\",\"manufacturer\":\"relais-konfig\"";
-  if (dev.room[0]) s += String(",\"suggested_area\":\"") + dev.room + "\"";
+// Ein HA-Gerät je Kanal (Rollladen = Auf-Kanal), Name = Kanalname, Bereich = Raum des Kanals
+static String devJson(uint8_t i, const String &ident) {
+  String s = String("\"device\":{\"identifiers\":[\"") + BASE + "_" + ident +
+             "\"],\"name\":\"" + String(cfg.ch[i].name) +
+             "\",\"model\":\"16-Kanal Relais\",\"manufacturer\":\"xtreme house\"";
+  if (dev.room[i][0]) s += String(",\"suggested_area\":\"") + dev.room[i] + "\"";
   return s + "}";
 }
 
@@ -318,7 +321,7 @@ static void publishDiscovery(uint8_t i) {
     else
       p += "\"payload_on\":\"ON\",\"payload_off\":\"OFF\",";
     if (cfg.ch[i].gewerk == 4) p += "\"device_class\":\"outlet\",";
-    p += devJson() + "}";
+    p += devJson(i, id) + "}";
     pub("homeassistant/" + String(comp) + "/" + uid + "/config", p);
   }
 
@@ -330,7 +333,7 @@ static void publishDiscovery(uint8_t i) {
                "/position\",\"payload_open\":\"OPEN\",\"payload_close\":\"CLOSE\",\"payload_stop\":\"STOP\",\"icon\":\"" +
                GEWERKE[cfg.ch[i].gewerk].icon + "\"";
     if (GEWERKE[cfg.ch[i].gewerk].devclass[0]) p += String(",\"device_class\":\"") + GEWERKE[cfg.ch[i].gewerk].devclass + "\"";
-    p += "," + devJson() + "}";
+    p += "," + devJson(i, rid) + "}";
     pub(covTopic, p);
   } else {
     clearTopic(covTopic);
@@ -344,7 +347,7 @@ static void publishDiscovery(uint8_t i) {
     pub(lzAuf, "{\"name\":\"" + label + "\",\"unique_id\":\"" + String(BASE) + "_" + rid + "_laufzeit\",\"command_topic\":\"" +
                    BASE + "/" + rid + "/laufzeit/set\",\"state_topic\":\"" + BASE + "/" + rid +
                    "/laufzeit/state\",\"min\":1,\"max\":255,\"step\":1,\"mode\":\"box\",\"entity_category\":\"config\"," +
-                   devJson() + "}");
+                   devJson(i, rid) + "}");
   } else {
     clearTopic(lzAuf);
   }
@@ -352,7 +355,7 @@ static void publishDiscovery(uint8_t i) {
     pub(lzZu, "{\"name\":\"" + name + " Laufzeit Zu\",\"unique_id\":\"" + String(BASE) + "_" + rid +
                   "_laufzeit_zu\",\"command_topic\":\"" + BASE + "/" + rid + "/laufzeit_zu/set\",\"state_topic\":\"" + BASE +
                   "/" + rid + "/laufzeit_zu/state\",\"min\":1,\"max\":255,\"step\":1,\"mode\":\"box\",\"entity_category\":\"config\"," +
-                  devJson() + "}");
+                  devJson(i, rid) + "}");
   } else {
     clearTopic(lzZu);
   }
@@ -479,6 +482,7 @@ static void loadDev() {
     memset(&dev, 0, sizeof(dev));
     dev.magic = DEV_MAGIC;
   }
+  for (uint8_t i = 0; i < NUM_CH; i++) dev.room[i][16] = 0;
 }
 
 static void saveDev() {
@@ -591,8 +595,8 @@ static void sendConfig(AsyncWebServerRequest *req) {
     o["g"] = cfg.ch[i].gewerk;
     o["lz"] = cfg.ch[i].laufzeit;
     o["lzz"] = cfg.ch[i].laufzeit_zu;
+    o["r"] = dev.room[i];
   }
-  d["room"] = dev.room;
   JsonObject nw = d.createNestedObject("net");
   nw["ssid1"] = net.ssid1;
   nw["ssid2"] = net.ssid2;
@@ -626,6 +630,15 @@ static String takeBody(AsyncWebServerRequest *req) {
 
 static bool publishAllPending = false;
 
+// Raum je Kanal aus den Kanalobjekten ("r"); fehlt das Feld, bleibt der Raum unverändert
+static void applyRoomsJson(JsonArrayConst ch) {
+  for (uint8_t i = 0; i < NUM_CH && i < ch.size(); i++) {
+    JsonObjectConst o = ch[i].as<JsonObjectConst>();
+    if (o.isNull() || !o["r"].is<const char *>()) continue;
+    copyStr(dev.room[i], sizeof(dev.room[i]), String(o["r"].as<const char *>()));
+  }
+}
+
 static void applyChannelsJson(JsonArrayConst ch) {
   for (uint8_t i = 0; i < NUM_CH && i < ch.size(); i++) {
     JsonObjectConst o = ch[i].as<JsonObjectConst>();
@@ -656,10 +669,8 @@ static void applyConfig(AsyncWebServerRequest *req) {
     return;
   }
   applyChannelsJson(d["ch"].as<JsonArray>());
-  if (d.containsKey("room") && d["room"].is<const char *>()) {
-    copyStr(dev.room, sizeof(dev.room), String(d["room"].as<const char *>()));
-    saveDev();
-  }
+  applyRoomsJson(d["ch"].as<JsonArray>());
+  saveDev();
   saveConfig();
   // Nicht hier veröffentlichen: MQTT-Ausgaben in der HTTP-Callback-Umgebung lösen einen Watchdog-Reset aus.
   publishAllPending = true;
@@ -712,7 +723,6 @@ static bool parseIntParam(AsyncWebServerRequest *req, const char *name, int &out
 // ---------------------------------------------------------------- Export / Import
 static String configPlainJson(bool secrets) {
   DynamicJsonDocument d(3072);
-  d["room"] = dev.room;
   JsonArray ch = d.createNestedArray("ch");
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
@@ -721,6 +731,7 @@ static String configPlainJson(bool secrets) {
     o["g"] = cfg.ch[i].gewerk;
     o["lz"] = cfg.ch[i].laufzeit;
     o["lzz"] = cfg.ch[i].laufzeit_zu;
+    o["r"] = dev.room[i];
   }
   if (secrets) {
     JsonObject nw = d.createNestedObject("net");
@@ -801,10 +812,8 @@ static void applyImport(AsyncWebServerRequest *req) {
     return;
   }
   applyChannelsJson(root["ch"].as<JsonArrayConst>());
-  if (root.containsKey("room") && root["room"].is<const char *>()) {
-    copyStr(dev.room, sizeof(dev.room), String(root["room"].as<const char *>()));
-    saveDev();
-  }
+  applyRoomsJson(root["ch"].as<JsonArrayConst>());
+  saveDev();
   saveConfig();
   bool restart = false;
   if (root.containsKey("net")) {
@@ -855,9 +864,32 @@ static void setupWeb() {
     }
   });
 
+  // GitHub-Update: Prüfung und Installation laufen in loop()
+  server.on(
+      "/api/update/check", HTTP_POST, [](AsyncWebServerRequest *req) {
+      updCheckReq = true;
+      req->send(200, "application/json", "{\"ok\":true}");
+    });
+
+  server.on("/api/update/install", HTTP_POST, [](AsyncWebServerRequest *req) {
+    if (!updAvail || updState != "idle") {
+      req->send(400, "application/json", "{\"ok\":false,\"err\":\"none\"}");
+      return;
+    }
+    updInstallReq = true;
+    req->send(200, "application/json", "{\"ok\":true}");
+  });
+
+  server.on("/api/update/info", HTTP_GET, [](AsyncWebServerRequest *req) {
+    String s = String("{\"cur\":\"") + FW_VERSION + "\",\"latest\":\"" + updLatest +
+               "\",\"avail\":" + (updAvail ? "true" : "false") + ",\"st\":\"" + updState +
+               "\",\"pct\":" + updPct + ",\"err\":\"" + updErr + "\"}";
+    req->send(200, "application/json", s);
+  });
+
   // Firmware-Update: .bin hochladen, danach Neustart
   server.on(
-      "/api/update", HTTP_POST,
+    "/api/update", HTTP_POST,
       [](AsyncWebServerRequest *req) {
         const bool ok = !Update.hasError();
         req->send(ok ? 200 : 500, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
@@ -925,6 +957,12 @@ void loop() {
   if (publishAllPending && mqtt.connected()) {
     publishAllPending = false;
     publishAll();
+  }
+  updateTick();
+  if (updRestartReq) {
+    updRestartReq = false;
+    restartPending = true;
+    restartAt = millis() + 2000;
   }
   if (restartPending && (int32_t)(millis() - restartAt) >= 0) ESP.restart();
 }

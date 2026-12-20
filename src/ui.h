@@ -69,6 +69,7 @@ input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-m
 .actions .inner{max-width:820px;margin:0 auto}
 .primary{appearance:none;width:100%;border:0;border-radius:14px;background:var(--accent);color:var(--accent-ink);font:inherit;font-size:17px;font-weight:620;padding:15px;cursor:pointer;box-shadow:var(--shadow)}
 .primary:disabled{opacity:.6}
+[hidden]{display:none!important}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:0;overflow:hidden}
 .kv div{padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
 .kv div:nth-last-child(-n+2){border-bottom:0}
@@ -119,7 +120,7 @@ var TX={
 de:{relais:"Relais",konfig:"Konfiguration",netz:"Netzwerk",status:"Status",update:"Update",
  aus:"Aus",schalter:"Schalter",rollladen:"Rollladen",auf:"Auf",zu:"Zu",stopp:"Stopp",an:"An",
  kanal:"Kanal",name:"Name",gewerk:"Gewerk",typ:"Typ",laufzeitAuf:"Laufzeit Auf (s)",laufzeitZu:"Laufzeit Zu (s)",impuls:"Impuls (s)",
- belegt:"Belegt durch Rollladen",raum:"Raum",sicherung:"Sicherung",expSec:"WLAN- und MQTT-Zugangsdaten verschlüsselt mitnehmen",passLabel:"Passphrase",passHint:"Mindestens 8 Zeichen. Ohne diese Passphrase lassen sich verschlüsselte Zugangsdaten nicht wiederherstellen.",expBtn:"Exportieren",impBtn:"Importieren",impFile:"Sicherungsdatei wählen",impPassHint:"Passphrase der Datei (nur bei verschlüsselten Dateien)",impOk:"Import erfolgreich",passFalsch:"Passphrase falsch oder Datei beschädigt",kurzPass:"Passphrase zu kurz (mind. 8 Zeichen)",raumHint:"Wird an Home Assistant übergeben und dem Gerät als Bereich zugeordnet.",speichern:"Speichern",gespeichert:"Gespeichert",fehler:"Fehler beim Speichern",
+ belegt:"Belegt durch Rollladen",raum:"Raum",updCur:"Installierte Version",updNew:"Neueste Version",updStatus:"Status",updCheck:"Auf Updates prüfen",updVorhanden:"Neue Version verfügbar",updAktuell:"Aktuell",updInst:"Jetzt installieren",updLaed:"Lade herunter…",updPruefe:"Prüfe…",updErrGh:"Update-Prüfung fehlgeschlagen",updManuell:"Manuell hochladen",sicherung:"Sicherung",expSec:"WLAN- und MQTT-Zugangsdaten verschlüsselt mitnehmen",passLabel:"Passphrase",passHint:"Mindestens 8 Zeichen. Ohne diese Passphrase lassen sich verschlüsselte Zugangsdaten nicht wiederherstellen.",expBtn:"Exportieren",impBtn:"Importieren",impFile:"Sicherungsdatei wählen",impPassHint:"Passphrase der Datei (nur bei verschlüsselten Dateien)",impOk:"Import erfolgreich",passFalsch:"Passphrase falsch oder Datei beschädigt",kurzPass:"Passphrase zu kurz (mind. 8 Zeichen)",raumHint:"Wird an Home Assistant übergeben und dem Gerät als Bereich zugeordnet.",speichern:"Speichern",gespeichert:"Gespeichert",fehler:"Fehler beim Speichern",
  keineKanaele:"Noch keine Kanäle aktiv. Unter Konfiguration einrichten.",
  wlan1:"WLAN 1",wlan2:"WLAN 2",ssid:"Netzwerk (SSID)",passwort:"Passwort",gespeichertPw:"gespeichert, leer lassen zum Behalten",leerPw:"Passwort",
  mqtt:"MQTT-Server",host:"Adresse",port:"Port",benutzer:"Benutzer",mqttPass:"Passwort",
@@ -144,7 +145,7 @@ de:{relais:"Relais",konfig:"Konfiguration",netz:"Netzwerk",status:"Status",updat
 en:{relais:"Relays",konfig:"Configuration",netz:"Network",status:"Status",update:"Update",
  aus:"Off",schalter:"Switch",rollladen:"Blind",auf:"Open",zu:"Close",stopp:"Stop",an:"On",
  kanal:"Channel",name:"Name",gewerk:"Type",typ:"Kind",laufzeitAuf:"Run time open (s)",laufzeitZu:"Run time close (s)",impuls:"Pulse (s)",
- belegt:"Used by blind",raum:"Room",sicherung:"Backup",expSec:"Include Wi-Fi and MQTT credentials, encrypted",passLabel:"Passphrase",passHint:"At least 8 characters. Without this passphrase, encrypted credentials cannot be restored.",expBtn:"Export",impBtn:"Import",impFile:"Choose backup file",impPassHint:"Passphrase of the file (only for encrypted files)",impOk:"Import successful",passFalsch:"Wrong passphrase or damaged file",kurzPass:"Passphrase too short (min. 8 characters)",raumHint:"Passed to Home Assistant and used as the device area.",speichern:"Save",gespeichert:"Saved",fehler:"Could not save",
+ belegt:"Used by blind",raum:"Room",updCur:"Installed version",updNew:"Latest version",updStatus:"Status",updCheck:"Check for updates",updVorhanden:"New version available",updAktuell:"Up to date",updInst:"Install now",updLaed:"Downloading…",updPruefe:"Checking…",updErrGh:"Update check failed",updManuell:"Upload manually",sicherung:"Backup",expSec:"Include Wi-Fi and MQTT credentials, encrypted",passLabel:"Passphrase",passHint:"At least 8 characters. Without this passphrase, encrypted credentials cannot be restored.",expBtn:"Export",impBtn:"Import",impFile:"Choose backup file",impPassHint:"Passphrase of the file (only for encrypted files)",impOk:"Import successful",passFalsch:"Wrong passphrase or damaged file",kurzPass:"Passphrase too short (min. 8 characters)",raumHint:"Passed to Home Assistant and used as the device area.",speichern:"Save",gespeichert:"Saved",fehler:"Could not save",
  keineKanaele:"No channels set up yet. Go to Configuration.",
  wlan1:"Wi-Fi 1",wlan2:"Wi-Fi 2",ssid:"Network (SSID)",passwort:"Password",gespeichertPw:"saved, leave empty to keep",leerPw:"Password",
  mqtt:"MQTT server",host:"Address",port:"Port",benutzer:"User",mqttPass:"Password",
@@ -169,7 +170,7 @@ en:{relais:"Relays",konfig:"Configuration",netz:"Network",status:"Status",update
 
 var LANG=localStorage.getItem("r16lang")||((navigator.language||"de").slice(0,2)==="de"?"de":"en");
 var THEME=localStorage.getItem("r16theme")||"auto";
-var view="relais", timer=null, cfgDraft=null, cfgNet=null, cfgSnapshot=null, cfgRoom="";
+var view="relais", timer=null, cfgDraft=null, cfgNet=null, cfgSnapshot=null;
 
 function t(k){var d=TX[LANG]||TX.de;return d[k]!==undefined?d[k]:(TX.de[k]||k);}
 function gname(g){var e=GW[g];return e?(LANG==="en"?e[1]:e[0]):"?";}
@@ -289,8 +290,7 @@ function renderKonfig(){
   $("saveBtn").textContent=t("speichern");
   $("saveBtn").disabled=false;
   api("GET","/api/config").then(function(c){
-    cfgRoom=c.room||"";
-    cfgDraft=c.ch.map(function(x){return {t:x.t,n:x.n,g:x.g,lz:x.lz,lzz:x.lzz};});
+    cfgDraft=c.ch.map(function(x){return {t:x.t,n:x.n,g:x.g,lz:x.lz,lzz:x.lzz,r:x.r||""};});
     cfgSnapshot=JSON.stringify(cfgDraft);
     drawKonfig();
   }).catch(function(){$("kbody").innerHTML='<div class="banner">'+esc(t("offline"))+'</div>';});
@@ -313,7 +313,8 @@ function drawKonfig(){
       html+='<div class="fields'+(showLz?'':' one')+'">'+
         '<div><label for="n'+i+'">'+t("name")+'</label><input id="n'+i+'" maxlength="12" value="'+esc(c.n)+'" data-cfg="n" data-i="'+i+'"></div>'+
         '<div><label for="g'+i+'">'+t("gewerk")+'</label><select id="g'+i+'" data-cfg="g" data-i="'+i+'">'+
-        GW.map(function(g,k){return '<option value="'+k+'"'+(k===c.g?' selected':'')+'>'+esc(gname(k))+'</option>';}).join("")+'</select></div>';
+        GW.map(function(g,k){return '<option value="'+k+'"'+(k===c.g?' selected':'')+'>'+esc(gname(k))+'</option>';}).join("")+'</select></div>'+
+        '<div><label for="r'+i+'">'+t("raum")+'</label><input id="r'+i+'" maxlength="16" value="'+esc(c.r)+'" data-cfg="r" data-i="'+i+'"></div>';
       if(showLz){
         if(d.roll[i]){
           html+='<div><label>'+t("laufzeitAuf")+'</label><input type="number" min="1" max="255" value="'+c.lz+'" data-cfg="lz" data-i="'+i+'"></div>'+
@@ -327,7 +328,6 @@ function drawKonfig(){
     html+='</div>';
   });
   html+='</div>';
-  html='<div class="card" style="margin-bottom:14px"><div class="fields one"><div><label for="room">'+t("raum")+'</label><input id="room" maxlength="32" value="'+esc(cfgRoom)+'" data-cfg="room"></div></div><div class="hint">'+esc(t("raumHint"))+'</div></div>'+html;
   $("kbody").innerHTML=html;
 }
 
@@ -340,13 +340,13 @@ document.addEventListener("click",function(e){
 });
 document.addEventListener("change",function(e){
   var el=e.target;
-  if(el.id==="room"){cfgRoom=el.value.slice(0,32);return;}
   if(!el.dataset||!el.dataset.cfg||!cfgDraft)return;
   var i=+el.dataset.i,k=el.dataset.cfg;
   if(k==="n")cfgDraft[i].n=el.value.slice(0,12);
   else if(k==="g"){cfgDraft[i].g=+el.value;drawKonfig();}
   else if(k==="lz")cfgDraft[i].lz=Math.min(255,Math.max(1,+el.value||1));
   else if(k==="lzz")cfgDraft[i].lzz=Math.min(255,Math.max(1,+el.value||1));
+  else if(k==="r")cfgDraft[i].r=el.value.slice(0,16);
 });
 
 function doExport(){
@@ -385,7 +385,7 @@ document.addEventListener("click",function(e){
 
 function saveKonfig(){
   var btn=$("saveBtn");btn.disabled=true;
-  var body={room:cfgRoom,ch:cfgDraft.map(function(c){return {t:c.t,n:c.n,g:c.g,lz:c.lz,lzz:c.lzz};})};
+  var body={ch:cfgDraft.map(function(c){return {t:c.t,n:c.n,g:c.g,lz:c.lz,lzz:c.lzz,r:c.r};})};
   api("POST","/api/config",body).then(function(){
     cfgSnapshot=JSON.stringify(cfgDraft);
     toast(t("gespeichert"));
@@ -468,10 +468,46 @@ function renderStatus(){
 // ---------- Update
 function renderUpdate(){
   $("view").innerHTML='<h1>'+t("update")+'</h1><p class="sub">'+t("updateHinweis")+'</p>'+
-    '<div class="card"><label for="fw">'+t("firmware")+'</label><input id="fw" type="file" accept=".bin,application/octet-stream">'+
+    '<div class="card stack">'+
+    '<div class="kv"><span>'+t("updCur")+'</span><b id="uCur">…</b></div>'+
+    '<div class="kv"><span>'+t("updNew")+'</span><b id="uNew">…</b></div>'+
+    '<div class="kv"><span>'+t("updStatus")+'</span><b id="uSt">…</b></div>'+
+    '<div class="progress" id="uBarW" hidden><i id="uBar"></i></div>'+
+    '<div style="display:flex;gap:10px;flex-wrap:wrap">'+
+    '<button class="btn" id="uChk" type="button">'+t("updCheck")+'</button>'+
+    '<button class="btn pri" id="uInst" type="button" hidden>'+t("updInst")+'</button></div></div>'+
+    '<div class="card" style="margin-top:14px"><label for="fw">'+t("updManuell")+'</label><input id="fw" type="file" accept=".bin,application/octet-stream">'+
     '<div class="progress"><i id="pg"></i></div><div class="hint" id="pgt"></div>'+
     '<div style="margin-top:14px"><button class="primary" id="upBtn" type="button">'+t("installieren")+'</button></div></div>';
+  updPoll();
+  if(timer){clearInterval(timer);timer=null;}
+  timer=setInterval(updPoll,2000);
 }
+
+function updPoll(){
+  if(!$("uCur"))return;
+  api("GET","/api/update/info").then(function(u){
+    $("uCur").textContent=u.cur;
+    $("uNew").textContent=u.latest||"–";
+    var st;
+    if(u.st==="checking")st=t("updPruefe");
+    else if(u.st==="downloading"){st=t("updLaed")+" "+u.pct+" %";}
+    else if(u.st==="error")st=t("updErrGh")+(u.err?" ("+u.err+")":"");
+    else st=u.avail?t("updVorhanden"):t("updAktuell");
+    $("uSt").textContent=st;
+    $("uInst").hidden=!u.avail||u.st!=="idle";
+    $("uChk").disabled=(u.st==="checking"||u.st==="downloading");
+    $("uBarW").hidden=u.st!=="downloading";
+    $("uBar").style.width=u.pct+"%";
+  }).catch(function(){});
+}
+
+document.addEventListener("click",function(e){
+  if(e.target.id==="uChk"){api("POST","/api/update/check").then(updPoll);}
+  if(e.target.id==="uInst"){
+    api("POST","/api/update/install").then(function(){restarting(t("updateOk"));}).catch(function(){toast(t("updateFehler"));});
+  }
+});
 
 document.addEventListener("click",function(e){
   if(e.target.id!=="upBtn")return;
