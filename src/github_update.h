@@ -11,16 +11,15 @@
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #endif
 
-// Zustand, den die Weboberfläche über /api/update abfragt
-static String updState = "idle";   // idle | checking | downloading | done | error
+// Zustand, den die Weboberfläche über /api/update/info abfragt.
+// Die Installation läuft im Browser: der lädt die .bin von GitHub und schickt sie an /api/update.
+static String updState = "idle";   // idle | checking | error
 static String updLatest = "";      // neueste Version aus dem Release (z. B. 0.1.1)
 static String updUrl = "";         // Download-Adresse der .bin
 static String updErr = "";
 static bool updAvail = false;
 static int updPct = 0;
 static bool updCheckReq = false;
-static bool updInstallReq = false;
-static bool updRestartReq = false;   // nach erfolgreicher Installation neu starten
 static bool updAutoOn = true;
 static uint32_t updNextAutoAt = 60000;  // erste Prüfung nach ca. 60 s, danach täglich
 
@@ -93,66 +92,6 @@ static bool updCheck() {
   return true;
 }
 
-static bool updInstall() {
-  if (!updAvail || updUrl.length() == 0) { updState = "error"; updErr = "none"; return false; }
-  updState = "downloading";
-  updPct = 0;
-  BearSSL::WiFiClientSecure cli;
-  cli.setTrustAnchors(anchors());
-  cli.setBufferSizes(2048, 1024);
-  HTTPClient http;
-  http.setTimeout(20000);
-  http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
-  if (!http.begin(cli, updUrl)) { updState = "error"; updErr = "begin"; return false; }
-  http.addHeader("User-Agent", "relais16-firmware");
-  const int code = http.GET();
-  if (code != 200) {
-    updState = "error";
-    updErr = String("http ") + code;
-    http.end();
-    return false;
-  }
-  const int total = http.getSize();
-  WiFiClient *s = http.getStreamPtr();
-  if (!Update.begin(total > 0 ? (size_t)total : (size_t)0xFFFFFFFF)) {
-    updState = "error";
-    updErr = "begin-flash";
-    http.end();
-    return false;
-  }
-  uint8_t buf[512];
-  size_t done = 0;
-  uint32_t lastData = millis();
-  bool first = true;
-  while (http.connected() && (total < 0 || (int)done < total)) {
-    const size_t av = s->available();
-    if (av) {
-      const size_t n = s->readBytes(buf, min(av, sizeof(buf)));
-      if (first) {
-        // Gültiger ESP8266-Image-Header beginnt mit 0xE9
-        if (buf[0] != 0xE9) { updState = "error"; updErr = "bin"; Update.end(false); http.end(); return false; }
-        first = false;
-      }
-      Update.write(buf, n);
-      done += n;
-      updPct = total > 0 ? (int)(done * 100 / total) : 0;
-      lastData = millis();
-    } else {
-      if (millis() - lastData > 20000) { updState = "error"; updErr = "timeout"; Update.end(false); http.end(); return false; }
-      delay(1);
-    }
-    ESP.wdtFeed();
-    yield();
-  }
-  http.end();
-  if (total > 0 && (int)done != total) { updState = "error"; updErr = "short"; Update.end(false); return false; }
-  if (!Update.end(true)) { updState = "error"; updErr = "end"; return false; }
-  updState = "done";
-  updRestartReq = true;
-  updLog("Firmware installiert, Neustart");
-  return true;
-}
-
 // Aus loop() aufrufen
 static void updateTick() {
   if (updAutoOn && WiFi.status() == WL_CONNECTED && (int32_t)(millis() - updNextAutoAt) >= 0 &&
@@ -160,6 +99,5 @@ static void updateTick() {
     updNextAutoAt = millis() + 24UL * 3600UL * 1000UL;
     updCheckReq = true;
   }
-  if (updCheckReq && updState != "checking" && updState != "downloading") { updCheckReq = false; updCheck(); }
-  if (updInstallReq) { updInstallReq = false; updInstall(); }
+  if (updCheckReq && updState != "checking") { updCheckReq = false; updCheck(); }
 }

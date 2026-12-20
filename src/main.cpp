@@ -38,7 +38,7 @@
 #endif
 
 #define BASE "relais16"
-#define FW_VERSION "0.1.1"
+#define FW_VERSION "0.1.0"
 #include "github_update.h"
 static const uint8_t NUM_CH = 16;
 static const uint8_t MCP_ADDR = 0x20;
@@ -871,19 +871,10 @@ static void setupWeb() {
       req->send(200, "application/json", "{\"ok\":true}");
     });
 
-  server.on("/api/update/install", HTTP_POST, [](AsyncWebServerRequest *req) {
-    if (!updAvail || updState != "idle") {
-      req->send(400, "application/json", "{\"ok\":false,\"err\":\"none\"}");
-      return;
-    }
-    updInstallReq = true;
-    req->send(200, "application/json", "{\"ok\":true}");
-  });
-
   server.on("/api/update/info", HTTP_GET, [](AsyncWebServerRequest *req) {
     String s = String("{\"cur\":\"") + FW_VERSION + "\",\"latest\":\"" + updLatest +
                "\",\"avail\":" + (updAvail ? "true" : "false") + ",\"st\":\"" + updState +
-               "\",\"pct\":" + updPct + ",\"err\":\"" + updErr + "\"}";
+               "\",\"url\":\"" + updUrl + "\",\"err\":\"" + updErr + "\"}";
     req->send(200, "application/json", s);
   });
 
@@ -959,10 +950,5 @@ void loop() {
     publishAll();
   }
   updateTick();
-  if (updRestartReq) {
-    updRestartReq = false;
-    restartPending = true;
-    restartAt = millis() + 2000;
-  }
   if (restartPending && (int32_t)(millis() - restartAt) >= 0) ESP.restart();
 }
