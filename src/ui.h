@@ -70,7 +70,8 @@ input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-m
 .primary{appearance:none;width:100%;border:0;border-radius:14px;background:var(--accent);color:var(--accent-ink);font:inherit;font-size:17px;font-weight:620;padding:15px;cursor:pointer;box-shadow:var(--shadow)}
 .primary:disabled{opacity:.6}
 [hidden]{display:none!important}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:0;overflow:hidden}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:0 14px;overflow:hidden}
+.kv span{white-space:nowrap}
 .kv div{padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
 .kv div:nth-last-child(-n+2){border-bottom:0}
 .kv .k{color:var(--muted);padding-right:18px}
