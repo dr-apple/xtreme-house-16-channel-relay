@@ -1,6 +1,6 @@
 {
   "name": "xtreme house 16 Channel Relay",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "new_install_prompt_erase": false,
   "builds": [
     {

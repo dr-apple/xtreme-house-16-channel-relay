@@ -15,7 +15,7 @@
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include "ui.h"
-#include "secure_io.h"
+#include <secure_io.h>
 
 // Optional, nur lokal (nicht im Repo): Startwerte für WLAN und MQTT beim ersten Start.
 #if __has_include("secrets.h")
@@ -38,8 +38,10 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.17"
-#include "github_update.h"
+#define FW_VERSION "0.1.18"
+#define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
+#define FW_USER_AGENT "relais16-firmware"
+#include <github_update.h>
 // MQTT-Kennung und Hostname: relais16 oder relais16-<gerätename>
 static String gBase = BASE_DEFAULT;
 static String gMainName = "";  // Gerätename (leer = 16 Kanal Relais), bildet die MQTT-Kennung
