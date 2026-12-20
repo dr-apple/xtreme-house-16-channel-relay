@@ -38,7 +38,7 @@
 #endif
 
 #define BASE "relais16"
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.1.2"
 #include "github_update.h"
 static const uint8_t NUM_CH = 16;
 static const uint8_t MCP_ADDR = 0x20;
