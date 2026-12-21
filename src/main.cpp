@@ -38,7 +38,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.22"
+#define FW_VERSION "0.1.23"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -1019,7 +1019,7 @@ static void applyImport(AsyncWebServerRequest *req) {
 }
 
 static void setupWeb() {
-  server.on("/", HTTP_GET, [](AsyncWebServerRequest *req) { req->send_P(200, "text/html; charset=utf-8", UI_HTML); });
+  server.on("/", HTTP_GET, [](AsyncWebServerRequest *req) { xhSendUi(req, UI_PARTS, UI_PARTS_N); });
 
   // Alte Adressen weiterleiten
   server.on("/relais", HTTP_GET, [](AsyncWebServerRequest *req) { req->redirect("/#relais"); });
