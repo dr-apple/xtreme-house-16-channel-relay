@@ -38,10 +38,11 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.18"
+#define FW_VERSION "0.1.19"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
+#include <device_ip.h>
 // MQTT-Kennung und Hostname: relais16 oder relais16-<gerätename>
 static String gBase = BASE_DEFAULT;
 static String gMainName = "";  // Gerätename (leer = 16 Kanal Relais), bildet die MQTT-Kennung
@@ -810,7 +811,8 @@ static void clearDiscovery(const String &base) {
 static void publishFwState() {
   const String latest = updLatest.length() ? updLatest : String(FW_VERSION);
   String p = String("{\"installed_version\":\"") + FW_VERSION + "\",\"latest_version\":\"" + latest +
-             "\",\"release_url\":\"https://github.com/" UPD_REPO "/releases\"}";
+             "\",\"release_url\":\"https://github.com/" UPD_REPO "/releases\",\"ip\":\"" +
+             WiFi.localIP().toString() + "\"}";
   pub(gBase + "/fw/state", p);
 }
 
@@ -825,6 +827,8 @@ static void publishFwDiscovery() {
              "\",\"model\":\"16-Kanal Relais\",\"manufacturer\":\"xtreme house\"" +
              (mainArea().length() ? String(",\"suggested_area\":\"") + mainArea() + "\"" : String("")) + "}}";
   pub("homeassistant/update/" + gBase + "_fw/config", p);
+  // IP-Adresse als Diagnose-Sensor, aus demselben Firmware-Status
+  pub(xhIpDiscoveryTopic(gBase), xhIpDiscoveryPayload(gBase, mainTitle(), "16-Kanal Relais", mainArea()));
   publishFwState();
 }
 
