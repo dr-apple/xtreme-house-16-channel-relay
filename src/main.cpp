@@ -38,11 +38,12 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.19"
+#define FW_VERSION "0.1.20"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
 #include <device_ip.h>
+#include <device_button.h>
 // MQTT-Kennung und Hostname: relais16 oder relais16-<gerätename>
 static String gBase = BASE_DEFAULT;
 static String gMainName = "";  // Gerätename (leer = 16 Kanal Relais), bildet die MQTT-Kennung
@@ -434,8 +435,13 @@ static void setLaufzeit(uint8_t i, bool open, const String &p) {
   publishLaufzeit(i);
 }
 
+static void scheduleRestart();
 static void onMessage(char *topic, byte *payload, unsigned int len) {
   String t(topic);
+  if (t == xhRebootTopic(gBase)) {
+    scheduleRestart();
+    return;
+  }
   String p;
   p.reserve(len);
   for (unsigned int k = 0; k < len; k++) p += (char)payload[k];
@@ -829,6 +835,7 @@ static void publishFwDiscovery() {
   pub("homeassistant/update/" + gBase + "_fw/config", p);
   // IP-Adresse als Diagnose-Sensor, aus demselben Firmware-Status
   pub(xhIpDiscoveryTopic(gBase), xhIpDiscoveryPayload(gBase, mainTitle(), "16-Kanal Relais", mainArea()));
+  pub(xhRebootDiscoveryTopic(gBase), xhRebootDiscoveryPayload(gBase, mainTitle(), "16-Kanal Relais", mainArea()));
   publishFwState();
 }
 
@@ -1020,6 +1027,10 @@ static void setupWeb() {
   server.on("/laufzeit", HTTP_GET, [](AsyncWebServerRequest *req) { req->redirect("/#konfig"); });
 
   server.on("/api/state", HTTP_GET, sendState);
+  server.on("/api/reboot", HTTP_POST, [](AsyncWebServerRequest *req) {
+    req->send(200, "application/json", "{\"ok\":true}");
+    scheduleRestart();
+  });
   server.on("/api/config", HTTP_GET, sendConfig);
   server.on("/api/config", HTTP_POST, applyConfig, nullptr, bodyCollect);
   server.on("/api/network", HTTP_POST, applyNetwork, nullptr, bodyCollect);
