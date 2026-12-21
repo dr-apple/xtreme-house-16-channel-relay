@@ -181,13 +181,13 @@ function loadNetz(){
     cfgNet=c.net;
     var n=c.net;
     var pwPh=function(has){return has?t("gespeichertPw"):t("leerPw");};
-    $("nbody").innerHTML='<div class="section"><h2>'+t("wlan1")+'</h2><div class="card"><div class="grid">'+
+    $("nbody").innerHTML='<div class="section"><h2>'+t("wlan1")+'</h2><div class="card"><div class="fields">'+
       '<div><label for="ssid1">'+t("ssid")+'</label><input id="ssid1" value="'+esc(n.ssid1)+'" autocomplete="off" autocapitalize="off"></div>'+
       '<div><label for="pass1">'+t("passwort")+'</label><input id="pass1" type="password" placeholder="'+esc(pwPh(n.hasPass1))+'" autocomplete="new-password"></div></div></div></div>'+
-      '<div class="section"><h2>'+t("wlan2")+'</h2><div class="card"><div class="grid">'+
+      '<div class="section"><h2>'+t("wlan2")+'</h2><div class="card"><div class="fields">'+
       '<div><label for="ssid2">'+t("ssid")+'</label><input id="ssid2" value="'+esc(n.ssid2)+'" autocomplete="off" autocapitalize="off"></div>'+
       '<div><label for="pass2">'+t("passwort")+'</label><input id="pass2" type="password" placeholder="'+esc(pwPh(n.hasPass2))+'" autocomplete="new-password"></div></div></div></div>'+
-      '<div class="section"><h2>'+t("mqtt")+'</h2><div class="card"><div class="grid">'+
+      '<div class="section"><h2>'+t("mqtt")+'</h2><div class="card"><div class="fields">'+
       '<div><label for="host">'+t("host")+'</label><input id="host" value="'+esc(n.host)+'" autocomplete="off" autocapitalize="off"></div>'+
       '<div><label for="port">'+t("port")+'</label><input id="port" type="number" min="1" max="65535" value="'+n.port+'"></div>'+
       '<div><label for="user">'+t("benutzer")+'</label><input id="user" value="'+esc(n.user)+'" autocomplete="off" autocapitalize="off"></div>'+
@@ -239,7 +239,7 @@ function drawKonfig(){
     html+='</div>';
   });
   html+='</div>';
-  html='<div class="card" style="margin-bottom:14px"><div class="grid"><div><label for="ort">'+t("ort")+'</label><input id="ort" maxlength="24" value="'+esc(cfgOrt)+'" placeholder="'+esc(t("ortPh"))+'"></div><div><label for="mroomsel">'+t("mroom")+'</label><select id="mroomsel" data-mroom="1">'+roomOpts(cfgMRoom,cfgMOwn)+'</select><input id="mroom" maxlength="24" value="'+esc(cfgMRoom)+'" placeholder="'+esc(t("raumEigenPh"))+'" style="margin-top:8px'+(cfgMOwn||(cfgMRoom&&!isRoomPreset(cfgMRoom))?'':';display:none')+'"></div></div><div class="hint">'+esc(t("ortHint"))+'</div></div>'+html;
+  html='<div class="card" style="margin-bottom:14px"><div class="fields"><div><label for="ort">'+t("ort")+'</label><input id="ort" maxlength="24" value="'+esc(cfgOrt)+'" placeholder="'+esc(t("ortPh"))+'"></div><div><label for="mroomsel">'+t("mroom")+'</label><select id="mroomsel" data-mroom="1">'+roomOpts(cfgMRoom,cfgMOwn)+'</select><input id="mroom" maxlength="24" value="'+esc(cfgMRoom)+'" placeholder="'+esc(t("raumEigenPh"))+'" style="margin-top:8px'+(cfgMOwn||(cfgMRoom&&!isRoomPreset(cfgMRoom))?'':';display:none')+'"></div></div><div class="hint">'+esc(t("ortHint"))+'</div></div>'+html;
   $("kbody").innerHTML=html;
 }
 
