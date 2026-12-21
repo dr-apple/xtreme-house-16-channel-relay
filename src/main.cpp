@@ -38,7 +38,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.20"
+#define FW_VERSION "0.1.21"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -611,7 +611,7 @@ static String jsonStr(const T &doc) {
 }
 
 static void sendState(AsyncWebServerRequest *req) {
-  DynamicJsonDocument d(3072);
+  DynamicJsonDocument d(6144);
   JsonObject sys = d.createNestedObject("sys");
   sys["v"] = FW_VERSION;
   sys["up"] = millis() / 1000;
@@ -641,7 +641,7 @@ static void sendState(AsyncWebServerRequest *req) {
 }
 
 static void sendConfig(AsyncWebServerRequest *req) {
-  DynamicJsonDocument d(3072);
+  DynamicJsonDocument d(6144);
   d["id"] = gBase;
   d["name"] = gMainName;
   d["groom"] = gMainRoom;
@@ -913,7 +913,7 @@ static bool parseIntParam(AsyncWebServerRequest *req, const char *name, int &out
 
 // ---------------------------------------------------------------- Export / Import
 static String configPlainJson(bool secrets) {
-  DynamicJsonDocument d(3072);
+  DynamicJsonDocument d(6144);
   JsonArray ch = d.createNestedArray("ch");
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
