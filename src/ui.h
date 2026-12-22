@@ -160,9 +160,9 @@ document.addEventListener("click",function(e){
 // ---------- Einstellungen: alles auf einer Seite, als Karten
 function devEinstCards(){
   return card(t("konfig"),'<div id="kbody"><div class="empty">…</div></div>'+
-    '<div class="btns"><button class="btn" id="saveK" type="button">'+esc(t("speichern"))+'</button></div>',true)+
+    '<div class="btns"><button class="btn" id="saveK" type="button">'+esc(t("speichern"))+'</button></div>',false)+
     card(t("netz"),'<div id="nbody"><div class="empty">…</div></div>'+
-    '<div class="btns"><button class="btn" id="saveN" type="button">'+esc(t("speichern"))+'</button></div>',true);
+    '<div class="btns"><button class="btn" id="saveN" type="button">'+esc(t("speichern"))+'</button></div>',false);
 }
 function devEinstAfter(){ loadKonfig(); loadNetz(); }
 
