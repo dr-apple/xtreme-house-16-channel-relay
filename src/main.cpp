@@ -38,7 +38,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.25"
+#define FW_VERSION "0.1.26"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -899,10 +899,12 @@ static void applyNetwork(AsyncWebServerRequest *req) {
     req->send(400, "application/json", "{\"ok\":false}");
     return;
   }
+  const NetCfg before = net;
   applyNetJson(d.as<JsonObjectConst>());
+  const bool changed = memcmp(&before, &net, sizeof(NetCfg)) != 0;
   saveNet();
   req->send(200, "application/json", "{\"ok\":true}");
-  scheduleRestart();
+  if (changed) scheduleRestart();
 }
 
 static bool parseIntParam(AsyncWebServerRequest *req, const char *name, int &out) {
@@ -1009,9 +1011,10 @@ static void applyImport(AsyncWebServerRequest *req) {
   saveConfig();
   bool restart = false;
   if (root.containsKey("net")) {
+    const NetCfg before = net;
     applyNetJson(root["net"].as<JsonObjectConst>());
+    restart = memcmp(&before, &net, sizeof(NetCfg)) != 0;
     saveNet();
-    restart = true;
   }
   publishAllPending = true;
   req->send(200, "application/json", restart ? "{\"ok\":true,\"restart\":true}" : "{\"ok\":true,\"restart\":false}");
