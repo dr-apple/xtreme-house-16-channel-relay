@@ -18,7 +18,7 @@ The channels are switch channels for lights, fans, sirens, buzzers, pumps and th
 ## Features
 
 - 16 channels: switch channels or shutters (open/close relays with run time)
-- Device types: light, fan, siren, buzzer, timer switch, door opener, screen, socket, pump, valve, speaker, subwoofer, electric heating
+- Device types: light, fan heater, electric heating, fan, socket, pump, valve, shutter, garage door, projector screen, siren, speaker, subwoofer, buzzer, door opener, timer switch, free
 - Shutters with live position: the position is reported every second while moving, so Home Assistant shows the progress
 - MQTT discovery for Home Assistant, the room is passed as area
 - Web interface in German and English, light and dark theme
@@ -40,27 +40,36 @@ Settings with configuration, network, backup, firmware and system:
 
 ![Settings](docs/images/web-einstellungen.jpg)
 
+*Configuration*: name, device type, room and run times per channel:
+
+![Configuration](docs/images/web-konfiguration.jpg)
+
 ## First start
 
 1. Power the device. Without Wi-Fi it opens the open setup network `Relais16-Setup` (no password) after 30 s. It switches off as soon as a Wi-Fi network is connected.
-2. Open `http://relais16-16-channel-relai.local` or the IP address from your router, and enter Wi-Fi and MQTT on the network page.
+2. Open `http://relais16.local` (with your own device name `http://relais16-<name>.local`) or the IP address from your router, and enter Wi-Fi and MQTT on the network page.
 
 ## Shutters
 
-A shutter channel drives two relays (open and close). The run time is set per channel in the configuration. While moving, the firmware estimates the position and sends it every second, so Home Assistant shows the progress and not only the start and end.
+A shutter channel drives two relays (open and close). The run times for open and close are set per channel in milliseconds, in the web interface or in Home Assistant. While moving, the firmware estimates the position and sends it every second, so Home Assistant shows the progress and not only the start and end. The module cannot move to a given position, it only knows open, close and stop.
+
+![Shutter in Home Assistant](docs/images/ha-rollladen.png)
 
 ## MQTT
 
 | Topic | Content |
 |---|---|
 | `<device>/<channel>/state` | `ON`/`OFF` of a switch channel (`<channel>` e.g. `ch01`) |
-| `<device>/<channel>/set` | Command from Home Assistant |
-| `<device>/<channel>/position` | Position of a shutter in % (every second while moving) |
-| `<device>/<channel>/laufzeit/state` | Run time setting of the channel |
+| `<device>/<channel>/set` | `ON` or `OFF` |
+| `<device>/<shutter>/state` | `open`, `opening`, `closed`, `closing` or `stopped` (`<shutter>` e.g. `rl01`, number of the open channel) |
+| `<device>/<shutter>/set` | `OPEN`, `CLOSE` or `STOP` |
+| `<device>/<shutter>/position` | Position in % (every second while moving) |
+| `<device>/<shutter>/laufzeit/state`, `…/laufzeit/set` | Read and set the open run time in ms |
+| `<device>/<shutter>/laufzeit_zu/state`, `…/laufzeit_zu/set` | Read and set the close run time in ms |
 | `<device>/fw/state` | Firmware information for Home Assistant |
 | `<device>/reboot/set` | Command `PRESS` reboots the module |
 
-The discovery messages go to `homeassistant/<component>/…`.
+`<device>` is `relais16`, or `relais16-<name>` with your own device name. The discovery messages go to `homeassistant/<component>/…`.
 
 ## Home Assistant integration
 
@@ -72,11 +81,12 @@ The module is found through MQTT discovery. You link its channels in Home Assist
 | Endpoint | Method | Purpose |
 |---|---|---|
 | `/api/state` | GET | Device state, channels and positions |
-| `/api/relay` | POST | Set a switch channel |
-| `/api/cover` | POST | Move a shutter (open, stop, close) |
+| `/api/relay?ch=9&v=1` | POST | Turn a switch channel on (`v=1`) or off (`v=0`). Channels count from **1** |
+| `/api/cover?ch=1&a=open` | POST | Move a shutter: `open`, `close` or `stop` |
 | `/api/config` | GET / POST | Read and save the configuration |
-| `/api/network` | GET / POST | Wi-Fi and MQTT |
-| `/api/update/info` | GET | Status of the update check |
+| `/api/network` | POST | Save Wi-Fi and MQTT |
+| `/api/update` | POST | Upload a firmware file (`firmware=@…`) |
+| `/api/update/check`, `/api/update/info` | POST / GET | Update check |
 | `/api/reboot` | POST | Reboot |
 | `/api/export`, `/api/import` | POST | Back up and restore the configuration |
 

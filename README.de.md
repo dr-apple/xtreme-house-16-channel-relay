@@ -18,7 +18,7 @@ Die Kanäle sind Schaltkanäle für Licht, Ventilator, Sirene, Summer, Pumpe und
 ## Funktionen
 
 - 16 Kanäle: Schaltkanäle oder Rollläden (Auf-/Zu-Relais mit Laufzeit)
-- Gewerke: Licht, Ventilator, Sirene, Summer, Zeitschalter, Türöffner, Leinwand, Steckdose, Pumpe, Ventil, Lautsprecher, Subwoofer, E-Heizung
+- Gewerke: Licht, Heizlüfter, Elektrische Heizung, Ventilator, Steckdose, Pumpe, Ventil, Rollladen, Garagentor, Leinwand, Sirene, Lautsprecher, Subwoofer, Summer, Türöffner, Zeitschalter, Frei
 - Rollläden mit Live-Position: Während der Fahrt wird die Position jede Sekunde gemeldet, Home Assistant zeigt den Verlauf
 - MQTT-Discovery für Home Assistant, der Raum wird als Bereich übergeben
 - Weboberfläche auf Deutsch und Englisch, hell und dunkel
@@ -40,27 +40,36 @@ Einstellungen mit Konfiguration, Netzwerk, Sicherung, Firmware und System:
 
 ![Einstellungen](docs/images/web-einstellungen.jpg)
 
+*Konfiguration*: Name, Gewerk, Raum und Laufzeiten je Kanal:
+
+![Konfiguration](docs/images/web-konfiguration.jpg)
+
 ## Erste Inbetriebnahme
 
 1. Gerät mit Strom versorgen. Ohne WLAN öffnet es nach 30 s das offene Setup-Netz `Relais16-Setup` (ohne Passwort). Es schaltet sich ab, sobald ein WLAN verbunden ist.
-2. Unter `http://relais16-16-channel-relai.local` oder der IP-Adresse aus deinem Router die Netzwerk-Seite öffnen und WLAN und MQTT eintragen.
+2. Unter `http://relais16.local` (mit eigenem Gerätenamen `http://relais16-<name>.local`) oder der IP-Adresse aus deinem Router die Netzwerk-Seite öffnen und WLAN und MQTT eintragen.
 
 ## Rollläden
 
-Ein Rollladen-Kanal steuert zwei Relais (Auf und Zu). Die Laufzeit legst du pro Kanal in der Konfiguration fest. Während der Fahrt schätzt die Firmware die Position und sendet sie jede Sekunde. Home Assistant zeigt so den Fortschritt, nicht nur Anfang und Ende.
+Ein Rollladen-Kanal steuert zwei Relais (Auf und Zu). Die Laufzeiten für Auf und Zu legst du pro Kanal in Millisekunden fest, in der Weboberfläche oder in Home Assistant. Während der Fahrt schätzt die Firmware die Position und sendet sie jede Sekunde. Home Assistant zeigt so den Fortschritt, nicht nur Anfang und Ende. Eine bestimmte Position anfahren kann das Modul nicht, es kennt nur Auf, Zu und Stopp.
+
+![Rollladen in Home Assistant](docs/images/ha-rollladen.png)
 
 ## MQTT
 
 | Topic | Inhalt |
 |---|---|
 | `<gerät>/<kanal>/state` | `ON`/`OFF` eines Schaltkanals (`<kanal>` z. B. `ch01`) |
-| `<gerät>/<kanal>/set` | Befehl von Home Assistant |
-| `<gerät>/<kanal>/position` | Position eines Rollladens in % (während der Fahrt jede Sekunde) |
-| `<gerät>/<kanal>/laufzeit/state` | Laufzeit-Einstellung des Kanals |
+| `<gerät>/<kanal>/set` | `ON` oder `OFF` |
+| `<gerät>/<rollladen>/state` | `open`, `opening`, `closed`, `closing` oder `stopped` (`<rollladen>` z. B. `rl01`, Nummer des Auf-Kanals) |
+| `<gerät>/<rollladen>/set` | `OPEN`, `CLOSE` oder `STOP` |
+| `<gerät>/<rollladen>/position` | Position in % (während der Fahrt jede Sekunde) |
+| `<gerät>/<rollladen>/laufzeit/state`, `…/laufzeit/set` | Laufzeit Auf in ms lesen und setzen |
+| `<gerät>/<rollladen>/laufzeit_zu/state`, `…/laufzeit_zu/set` | Laufzeit Zu in ms lesen und setzen |
 | `<gerät>/fw/state` | Firmware-Information für Home Assistant |
 | `<gerät>/reboot/set` | Befehl `PRESS` startet das Modul neu |
 
-Die Discovery-Nachrichten gehen unter `homeassistant/<komponente>/…`.
+`<gerät>` ist `relais16`, mit eigenem Gerätenamen `relais16-<name>`. Die Discovery-Nachrichten gehen unter `homeassistant/<komponente>/…`.
 
 ## Home-Assistant-Integration
 
@@ -72,11 +81,12 @@ Das Modul wird über MQTT-Discovery gefunden. Seine Kanäle verknüpfst du in Ho
 | Endpunkt | Methode | Zweck |
 |---|---|---|
 | `/api/state` | GET | Gerätezustand, Kanäle und Positionen |
-| `/api/relay` | POST | Schaltkanal setzen |
-| `/api/cover` | POST | Rollladen fahren (auf, stopp, zu) |
+| `/api/relay?ch=9&v=1` | POST | Schaltkanal ein (`v=1`) oder aus (`v=0`). Kanäle zählen ab **1** |
+| `/api/cover?ch=1&a=open` | POST | Rollladen fahren: `open`, `close` oder `stop` |
 | `/api/config` | GET / POST | Konfiguration lesen und speichern |
-| `/api/network` | GET / POST | WLAN und MQTT |
-| `/api/update/info` | GET | Stand der Update-Prüfung |
+| `/api/network` | POST | WLAN und MQTT speichern |
+| `/api/update` | POST | Firmware-Datei hochladen (`firmware=@…`) |
+| `/api/update/check`, `/api/update/info` | POST / GET | Update-Prüfung |
 | `/api/reboot` | POST | Neustart |
 | `/api/export`, `/api/import` | POST | Konfiguration sichern und wiederherstellen |
 
