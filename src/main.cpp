@@ -5,7 +5,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <EEPROM.h>
-#include <LittleFS.h>
+#include <flash_hal.h>
 #include <ESP8266WiFi.h>
 #include <ESP8266WiFiMulti.h>
 #include <ESP8266mDNS.h>
@@ -39,7 +39,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.30"
+#define FW_VERSION "0.1.31"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -291,45 +291,76 @@ static void coverTick() {
 }
 
 // ---------------------------------------------------------------- Positionen merken
-// Eigene Datei in LittleFS statt EEPROM: verteilt die Schreibzugriffe und gefährdet bei Stromausfall
-// nicht die Konfiguration. Während der Fahrt steht "unbekannt" in der Datei, damit nach einem
-// Stromausfall mitten in der Fahrt keine falsche Position geladen wird.
-static const char POS_FILE[] = "/pos.bin";
-static const uint8_t POS_MAGIC = 0xA1;
+// Protokoll in zwei eigenen Flash-Sektoren (Anfang des sonst ungenutzten Dateisystem-Bereichs) statt EEPROM:
+// verteilt die Schreibzugriffe und gefährdet bei Stromausfall nicht die Konfiguration. Bewusst ohne LittleFS,
+// dessen Arbeitsspeicher fehlt sonst der TLS-Verbindung der Update-Prüfung.
+// Während der Fahrt steht "unbekannt" im Protokoll, damit nach einem Stromausfall mitten in der Fahrt
+// keine falsche Position geladen wird.
+struct PosRec {
+  uint32_t magic;
+  uint32_t seq;
+  uint8_t pos[NUM_CH];
+  uint32_t check;
+  uint32_t reserved;
+};
+static_assert(sizeof(PosRec) == 32, "PosRec muss 32 Byte haben");
+static const uint32_t POS_MAGIC = 0x504F5331;  // "POS1"
 static const uint8_t POS_UNKNOWN = 255;
+static const uint32_t POS_SECTOR = 4096;
+static const uint16_t POS_PER_SECTOR = POS_SECTOR / sizeof(PosRec);
+static const uint16_t POS_SLOTS = 2 * POS_PER_SECTOR;
 static uint8_t posSaved[NUM_CH];
-static bool posFsOk = false;
+static uint32_t posSeq = 0;
+static uint16_t posNext = 0;  // nächster zu beschreibender Platz
+
+static uint32_t posAddr(uint16_t slot) { return FS_PHYS_ADDR + (uint32_t)slot * sizeof(PosRec); }
+
+static uint32_t posCheck(const PosRec &r) {
+  uint32_t h = 2166136261u;  // FNV-1a über seq und Positionen
+  for (uint8_t k = 0; k < 4; k++) h = (h ^ ((r.seq >> (8 * k)) & 0xFF)) * 16777619u;
+  for (uint8_t i = 0; i < NUM_CH; i++) h = (h ^ r.pos[i]) * 16777619u;
+  return h;
+}
+
+static bool posRead(uint16_t slot, PosRec &r) {
+  return ESP.flashRead(posAddr(slot), (uint32_t *)&r, sizeof(r));
+}
 
 static void loadPositions() {
   memset(posSaved, POS_UNKNOWN, sizeof(posSaved));
-  posFsOk = LittleFS.begin();
-  if (!posFsOk) {
-    Serial.println("LittleFS nicht verfügbar, Positionen werden nicht gespeichert");
-    return;
+  PosRec r;
+  for (uint16_t s = 0; s < POS_SLOTS; s++) {
+    if (!posRead(s, r) || r.magic != POS_MAGIC || r.check != posCheck(r) || r.seq <= posSeq) continue;
+    posSeq = r.seq;
+    posNext = (s + 1) % POS_SLOTS;
+    memcpy(posSaved, r.pos, NUM_CH);
   }
-  File f = LittleFS.open(POS_FILE, "r");
-  if (!f) return;
-  uint8_t buf[1 + NUM_CH];
-  const bool ok = f.size() == sizeof(buf) && f.read(buf, sizeof(buf)) == (int)sizeof(buf) && buf[0] == POS_MAGIC;
-  f.close();
-  if (!ok) return;
-  memcpy(posSaved, buf + 1, NUM_CH);
   for (uint8_t i = 0; i < NUM_CH; i++)
     if (isRollladen(i) && posSaved[i] <= 100) posv[i] = posSaved[i];
 }
 
 // Nur aus loop() aufrufen. Schreibt nur, wenn sich etwas geändert hat (Beginn und Ende einer Fahrt).
-static void savePositions() {
-  if (!posFsOk) return;
-  uint8_t buf[1 + NUM_CH];
-  buf[0] = POS_MAGIC;
+static void __attribute__((noinline)) savePositions() {
+  PosRec r;
+  memset(&r, 0xFF, sizeof(r));
   for (uint8_t i = 0; i < NUM_CH; i++)
-    buf[1 + i] = (isRollladen(i) && !moving[i] && posv[i] >= 0) ? (uint8_t)(posv[i] + 0.5f) : POS_UNKNOWN;
-  if (!memcmp(buf + 1, posSaved, NUM_CH)) return;
-  memcpy(posSaved, buf + 1, NUM_CH);
-  File f = LittleFS.open(POS_FILE, "w");
-  if (!f || f.write(buf, sizeof(buf)) != sizeof(buf)) Serial.println("Positionen speichern fehlgeschlagen");
-  if (f) f.close();
+    r.pos[i] = (isRollladen(i) && !moving[i] && posv[i] >= 0) ? (uint8_t)(posv[i] + 0.5f) : POS_UNKNOWN;
+  if (!memcmp(r.pos, posSaved, NUM_CH)) return;
+  memcpy(posSaved, r.pos, NUM_CH);
+  r.magic = POS_MAGIC;
+  r.seq = ++posSeq;
+  r.check = posCheck(r);
+  // Bei einem abgebrochenen Schreibvorgang ist der Platz unbrauchbar, dann den nächsten nehmen.
+  // Beim Wechsel wird nur der ältere Sektor gelöscht, der neueste Eintrag liegt immer im anderen.
+  for (uint8_t attempt = 0; attempt < 4; attempt++) {
+    const uint16_t s = posNext;
+    posNext = (posNext + 1) % POS_SLOTS;
+    if (s % POS_PER_SECTOR == 0 && !ESP.flashEraseSector(posAddr(s) / POS_SECTOR)) continue;
+    PosRec back;
+    if (!ESP.flashWrite(posAddr(s), (uint32_t *)&r, sizeof(r))) continue;
+    if (posRead(s, back) && !memcmp(&back, &r, sizeof(r))) return;
+  }
+  Serial.println(F("Positionen speichern fehlgeschlagen"));
 }
 
 // ---------------------------------------------------------------- MQTT-Ausgabe
