@@ -39,7 +39,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.34"
+#define FW_VERSION "0.1.35"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -395,9 +395,11 @@ static void publishCover(uint8_t i) {
   else if (posv[i] >= 99.5f) st = "open";
   else if (posv[i] <= 0.5f) st = "closed";
   else st = "stopped";
-  pub(base + "/state", st);
+  // Position zuerst: HA entscheidet bei "stopped" nach der zuletzt gemeldeten Position, ob der Rollladen
+  // offen oder zu ist. Käme sie danach, stünde nach einem frühen Stopp "geschlossen" bei 12 %
   const float lp = livePos(i);
   if (lp >= 0) pub(base + "/position", String((int)(lp + 0.5f)));
+  pub(base + "/state", st);
 }
 
 static void publishLaufzeit(uint8_t i) {
