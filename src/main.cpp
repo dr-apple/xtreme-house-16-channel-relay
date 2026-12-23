@@ -39,10 +39,11 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.35"
+#define FW_VERSION "0.1.36"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
+#include <web_update.h>
 #include <device_ip.h>
 #include <device_button.h>
 // MQTT-Kennung und Hostname: relais16 oder relais16-<gerätename>
@@ -1187,23 +1188,7 @@ static void setupWeb() {
   });
 
   // Firmware-Update: .bin hochladen, danach Neustart
-  server.on(
-    "/api/update", HTTP_POST,
-      [](AsyncWebServerRequest *req) {
-        const bool ok = !Update.hasError();
-        req->send(ok ? 200 : 500, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
-        if (ok) scheduleRestart();
-      },
-      [](AsyncWebServerRequest *req, String filename, size_t index, uint8_t *data, size_t len, bool final) {
-        if (!index) {
-          Serial.printf("Update: %s\n", filename.c_str());
-          // Async-Modus: ohne yield() aus dem Upload-Callback (sonst Panic im Systemkontext)
-          Update.runAsync(true);
-          Update.begin(ESP.getFreeSketchSpace());
-        }
-        if (!Update.hasError()) Update.write(data, len);
-        if (final) Update.end(true);
-      });
+  xhUpdateRoute(server, [](AsyncWebServerRequest *, bool) { return true; }, scheduleRestart);
 
   server.onNotFound([](AsyncWebServerRequest *req) { req->send(404, "text/plain", "Not found"); });
   server.begin();
