@@ -39,7 +39,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.31"
+#define FW_VERSION "0.1.32"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -684,7 +684,16 @@ static String jsonStr(const T &doc) {
   return s;
 }
 
+// Die TLS-Verbindung der Update-Prüfung braucht fast den ganzen freien Speicher. Große JSON-Antworten
+// währenddessen führten zum Absturz, deshalb kurz ablehnen (die Weboberfläche fragt von selbst erneut).
+static bool busyChecking(AsyncWebServerRequest *req) {
+  if (updState != "checking") return false;
+  req->send(503, "application/json", "{\"ok\":false,\"busy\":true}");
+  return true;
+}
+
 static void sendState(AsyncWebServerRequest *req) {
+  if (busyChecking(req)) return;
   DynamicJsonDocument d(6144);
   JsonObject sys = d.createNestedObject("sys");
   sys["v"] = FW_VERSION;
@@ -715,6 +724,7 @@ static void sendState(AsyncWebServerRequest *req) {
 }
 
 static void sendConfig(AsyncWebServerRequest *req) {
+  if (busyChecking(req)) return;
   DynamicJsonDocument d(6144);
   d["id"] = gBase;
   d["name"] = gMainName;
@@ -916,6 +926,7 @@ static void publishFwDiscovery() {
 
 static void applyConfig(AsyncWebServerRequest *req) {
   const String body = takeBody(req);
+  if (busyChecking(req)) return;
   DynamicJsonDocument d(4096);
   if (deserializeJson(d, body)) {
     req->send(400, "application/json", "{\"ok\":false}");
@@ -969,6 +980,7 @@ static void applyNetJson(JsonObjectConst d) {
 
 static void applyNetwork(AsyncWebServerRequest *req) {
   const String body = takeBody(req);
+  if (busyChecking(req)) return;
   DynamicJsonDocument d(1024);
   if (deserializeJson(d, body)) {
     req->send(400, "application/json", "{\"ok\":false}");
@@ -1018,6 +1030,7 @@ static String configPlainJson(bool secrets) {
 // Body: {"secrets":bool,"pass":"..."}. Antwort: Exportdatei als JSON.
 static void applyExport(AsyncWebServerRequest *req) {
   const String body = takeBody(req);
+  if (busyChecking(req)) return;
   DynamicJsonDocument in(512);
   if (deserializeJson(in, body)) {
     req->send(400, "application/json", "{\"ok\":false,\"err\":\"body\"}");
@@ -1047,6 +1060,7 @@ static void applyExport(AsyncWebServerRequest *req) {
 // Body: Exportdatei (verschlüsselt oder nicht) plus optional "pass".
 static void applyImport(AsyncWebServerRequest *req) {
   const String body = takeBody(req);
+  if (busyChecking(req)) return;
   DynamicJsonDocument d(6144);
   if (deserializeJson(d, body) || String(d["format"] | "") != "relais16-config") {
     req->send(400, "application/json", "{\"ok\":false,\"err\":\"format\"}");
@@ -1243,7 +1257,10 @@ void loop() {
     publishAllPending = false;
     publishAll();
   }
-  updateTick();
+  // Die Prüfung blockiert loop() einige Sekunden: nicht während einer Fahrt oder eines Summer-Impulses
+  bool timed = false;
+  for (uint8_t i = 0; i < NUM_CH; i++) timed |= moving[i] || sumUntil[i];
+  if (!timed) updateTick();
   if (restartPending && (int32_t)(millis() - restartAt) >= 0) {
     // Laufende Fahrten sauber beenden, damit die erreichte Position erhalten bleibt
     for (uint8_t i = 0; i < NUM_CH; i++)
