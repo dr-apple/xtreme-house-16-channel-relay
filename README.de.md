@@ -53,7 +53,7 @@ Einstellungen mit Konfiguration, Netzwerk, Sicherung, Firmware und System:
 
 Ein Rollladen-Kanal steuert zwei Relais (Auf und Zu). Die Laufzeiten für Auf und Zu legst du pro Kanal in Millisekunden fest, in der Weboberfläche oder in Home Assistant. Während der Fahrt schätzt die Firmware die Position und sendet sie jede Sekunde. Home Assistant zeigt so den Fortschritt, nicht nur Anfang und Ende. Eine bestimmte Position anfahren kann das Modul nicht, es kennt nur Auf, Zu und Stopp.
 
-Die Position bleibt über einen Neustart, ein Firmware-Update und einen Stromausfall erhalten (ab 0.1.31). Fällt der Strom während einer Fahrt aus, gilt die Position als unbekannt, bis der Rollladen wieder gefahren ist. Eine volle Fahrt nach oben oder unten gleicht die Position immer neu ab.
+Die Position bleibt über einen Neustart, ein Firmware-Update und einen Stromausfall erhalten (ab 0.1.31). Fällt der Strom während einer Fahrt aus, gilt die Position als unbekannt, bis der Rollladen wieder gefahren ist. Eine volle Fahrt nach oben oder unten gleicht die Position immer neu ab. Steht der Rollladen schon in der Endlage, zieht das Relais für dieselbe Richtung nicht noch einmal an (ab 0.1.34). Als Endlage gilt nur eine Fahrt über die volle Laufzeit.
 
 ![Rollladen in Home Assistant](docs/images/ha-rollladen.png)
 
@@ -68,6 +68,7 @@ Die Position bleibt über einen Neustart, ein Firmware-Update und einen Stromaus
 | `<gerät>/<rollladen>/position` | Position in % (während der Fahrt jede Sekunde) |
 | `<gerät>/<rollladen>/laufzeit/state`, `…/laufzeit/set` | Laufzeit Auf in ms lesen und setzen |
 | `<gerät>/<rollladen>/laufzeit_zu/state`, `…/laufzeit_zu/set` | Laufzeit Zu in ms lesen und setzen |
+| `<gerät>/availability` | `online` oder `offline`, Home Assistant zeigt das Modul bei einem Ausfall als nicht verfügbar (ab 0.1.34) |
 | `<gerät>/fw/state` | Firmware-Information für Home Assistant |
 | `<gerät>/reboot/set` | Befehl `PRESS` startet das Modul neu |
 

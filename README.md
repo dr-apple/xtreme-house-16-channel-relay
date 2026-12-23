@@ -53,7 +53,7 @@ Settings with configuration, network, backup, firmware and system:
 
 A shutter channel drives two relays (open and close). The run times for open and close are set per channel in milliseconds, in the web interface or in Home Assistant. While moving, the firmware estimates the position and sends it every second, so Home Assistant shows the progress and not only the start and end. The module cannot move to a given position, it only knows open, close and stop.
 
-The position survives a restart, a firmware update and a power failure (from 0.1.31). If the power fails while a shutter is moving, its position is unknown until it has moved again. A full run up or down always re-aligns the position.
+The position survives a restart, a firmware update and a power failure (from 0.1.31). If the power fails while a shutter is moving, its position is unknown until it has moved again. A full run up or down always re-aligns the position. If the shutter is already at its end position, the relay does not switch on again for the same direction (from 0.1.34). Only a run over the full run time counts as reaching the end position.
 
 ![Shutter in Home Assistant](docs/images/ha-rollladen.png)
 
@@ -68,6 +68,7 @@ The position survives a restart, a firmware update and a power failure (from 0.1
 | `<device>/<shutter>/position` | Position in % (every second while moving) |
 | `<device>/<shutter>/laufzeit/state`, `…/laufzeit/set` | Read and set the open run time in ms |
 | `<device>/<shutter>/laufzeit_zu/state`, `…/laufzeit_zu/set` | Read and set the close run time in ms |
+| `<device>/availability` | `online` or `offline`, Home Assistant shows the module as unavailable when it fails (from 0.1.34) |
 | `<device>/fw/state` | Firmware information for Home Assistant |
 | `<device>/reboot/set` | Command `PRESS` reboots the module |
 

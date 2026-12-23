@@ -39,7 +39,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.33"
+#define FW_VERSION "0.1.34"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -255,7 +255,8 @@ static void coverStop(uint8_t i, bool updatePos) {
     const float el = (float)(millis() - moveStart[i]);
     const float frac = el / (float)runtimeMs(i, moveOpen[i]);
     float p = moveOpen[i] ? moveFrom[i] + frac * 100.0f : moveFrom[i] - frac * 100.0f;
-    posv[i] = p < 0 ? 0 : (p > 100 ? 100 : p);
+    // Endlage gilt erst nach voller Laufzeit (coverTick), sonst ließe sich der Rest nicht mehr nachfahren
+    posv[i] = p < 1 ? 1 : (p > 99 ? 99 : p);
   }
   relaySet(i, false);
   relaySet(i + 1, false);
@@ -265,6 +266,10 @@ static void coverStop(uint8_t i, bool updatePos) {
 
 static void coverMove(uint8_t i, bool open) {
   if (!isRollladen(i)) return;
+  if (!moving[i] && (open ? posv[i] >= 99.5f : (posv[i] >= 0 && posv[i] <= 0.5f))) {
+    publishCover(i);  // schon in der Endlage: Relais nicht noch einmal anziehen
+    return;
+  }
   if (moving[i]) coverStop(i, true);
   moveFrom[i] = posv[i] < 0 ? (open ? 0.0f : 100.0f) : posv[i];
   moveOpen[i] = open;
@@ -364,7 +369,15 @@ static void __attribute__((noinline)) savePositions() {
 }
 
 // ---------------------------------------------------------------- MQTT-Ausgabe
+static String availTopic() { return gBase + "/availability"; }
+
 static void pub(const String &topic, const String &payload, bool retain = true) {
+  // Jede Discovery-Nachricht bekommt das Verfügbarkeits-Topic, sonst zeigt HA bei einem Ausfall den alten Stand
+  if (topic.startsWith("homeassistant/") && topic.endsWith("/config") && payload.startsWith("{")) {
+    const String p = "{\"availability_topic\":\"" + availTopic() + "\"," + payload.substring(1);
+    if (!mqtt.publish(topic.c_str(), p.c_str(), retain)) Serial.printf("MQTT zu lang: %s (%u)\n", topic.c_str(), p.length());
+    return;
+  }
   mqtt.publish(topic.c_str(), payload.c_str(), retain);
 }
 
@@ -665,13 +678,15 @@ static void mqttConnectIfNeeded() {
   const String cid = String(gBase) + "-" + String(ESP.getChipId(), HEX);
   const char *user = net.mqttUser[0] ? net.mqttUser : nullptr;
   const char *pass = net.mqttPass[0] ? net.mqttPass : nullptr;
-  if (!mqtt.connect(cid.c_str(), user, pass)) {
+  // Letzter Wille: der Broker meldet "offline", sobald das Modul wegbleibt
+  if (!mqtt.connect(cid.c_str(), user, pass, availTopic().c_str(), 0, true, "offline")) {
     Serial.printf("MQTT Fehler %d\n", mqtt.state());
     return;
   }
   Serial.println("MQTT verbunden");
   mqtt.subscribe((String(gBase) + "/#").c_str());
   publishAll();
+  pub(availTopic(), "online");  // zuletzt, damit HA die Zustände schon kennt
 }
 
 // ---------------------------------------------------------------- Web-API
@@ -1218,7 +1233,7 @@ void setup() {
   if (net.ssid1[0]) wifiMulti.addAP(net.ssid1, net.pass1);
   if (net.ssid2[0]) wifiMulti.addAP(net.ssid2, net.pass2);
   mqtt.setServer(net.mqttHost, net.mqttPort);
-  mqtt.setBufferSize(1024);
+  mqtt.setBufferSize(1280);
   mqtt.setCallback(onMessage);
   MDNS.begin(gBase.c_str());
   ArduinoOTA.setHostname(gBase.c_str());
@@ -1254,6 +1269,7 @@ void loop() {
     if (mqtt.connected() && millis() - fwPubAt > 60000) {
       fwPubAt = millis();
       publishFwState();
+      pub(availTopic(), "online");
     }
   }
   if (publishAllPending && mqtt.connected()) {
