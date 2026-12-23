@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <EEPROM.h>
+#include <LittleFS.h>
 #include <ESP8266WiFi.h>
 #include <ESP8266WiFiMulti.h>
 #include <ESP8266mDNS.h>
@@ -38,7 +39,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.29"
+#define FW_VERSION "0.1.30"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -287,6 +288,48 @@ static void coverTick() {
       coverStop(i, false);
     }
   }
+}
+
+// ---------------------------------------------------------------- Positionen merken
+// Eigene Datei in LittleFS statt EEPROM: verteilt die Schreibzugriffe und gefährdet bei Stromausfall
+// nicht die Konfiguration. Während der Fahrt steht "unbekannt" in der Datei, damit nach einem
+// Stromausfall mitten in der Fahrt keine falsche Position geladen wird.
+static const char POS_FILE[] = "/pos.bin";
+static const uint8_t POS_MAGIC = 0xA1;
+static const uint8_t POS_UNKNOWN = 255;
+static uint8_t posSaved[NUM_CH];
+static bool posFsOk = false;
+
+static void loadPositions() {
+  memset(posSaved, POS_UNKNOWN, sizeof(posSaved));
+  posFsOk = LittleFS.begin();
+  if (!posFsOk) {
+    Serial.println("LittleFS nicht verfügbar, Positionen werden nicht gespeichert");
+    return;
+  }
+  File f = LittleFS.open(POS_FILE, "r");
+  if (!f) return;
+  uint8_t buf[1 + NUM_CH];
+  const bool ok = f.size() == sizeof(buf) && f.read(buf, sizeof(buf)) == (int)sizeof(buf) && buf[0] == POS_MAGIC;
+  f.close();
+  if (!ok) return;
+  memcpy(posSaved, buf + 1, NUM_CH);
+  for (uint8_t i = 0; i < NUM_CH; i++)
+    if (isRollladen(i) && posSaved[i] <= 100) posv[i] = posSaved[i];
+}
+
+// Nur aus loop() aufrufen. Schreibt nur, wenn sich etwas geändert hat (Beginn und Ende einer Fahrt).
+static void savePositions() {
+  if (!posFsOk) return;
+  uint8_t buf[1 + NUM_CH];
+  buf[0] = POS_MAGIC;
+  for (uint8_t i = 0; i < NUM_CH; i++)
+    buf[1 + i] = (isRollladen(i) && !moving[i] && posv[i] >= 0) ? (uint8_t)(posv[i] + 0.5f) : POS_UNKNOWN;
+  if (!memcmp(buf + 1, posSaved, NUM_CH)) return;
+  memcpy(posSaved, buf + 1, NUM_CH);
+  File f = LittleFS.open(POS_FILE, "w");
+  if (!f || f.write(buf, sizeof(buf)) != sizeof(buf)) Serial.println("Positionen speichern fehlgeschlagen");
+  if (f) f.close();
 }
 
 // ---------------------------------------------------------------- MQTT-Ausgabe
@@ -1120,6 +1163,7 @@ void setup() {
     moving[i] = false;
     sumUntil[i] = 0;
   }
+  loadPositions();
   WiFi.mode(WIFI_STA);
   WiFi.hostname(gBase.c_str());
   WiFi.setAutoReconnect(true);
@@ -1141,6 +1185,7 @@ void loop() {
   mqttConnectIfNeeded();
   mqtt.loop();
   coverTick();
+  savePositions();
   for (uint8_t i = 0; i < NUM_CH; i++) {
     if (sumUntil[i] && (int32_t)(millis() - sumUntil[i]) >= 0) {
       sumUntil[i] = 0;
@@ -1168,5 +1213,11 @@ void loop() {
     publishAll();
   }
   updateTick();
-  if (restartPending && (int32_t)(millis() - restartAt) >= 0) ESP.restart();
+  if (restartPending && (int32_t)(millis() - restartAt) >= 0) {
+    // Laufende Fahrten sauber beenden, damit die erreichte Position erhalten bleibt
+    for (uint8_t i = 0; i < NUM_CH; i++)
+      if (moving[i]) coverStop(i, true);
+    savePositions();
+    ESP.restart();
+  }
 }
