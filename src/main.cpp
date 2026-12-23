@@ -39,7 +39,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.32"
+#define FW_VERSION "0.1.33"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -430,6 +430,9 @@ static void publishDiscovery(uint8_t i) {
       p += "\"payload_unlock\":\"ON\",\"payload_lock\":\"OFF\",\"state_unlocked\":\"ON\",\"state_locked\":\"OFF\",";
     else
       p += "\"payload_on\":\"ON\",\"payload_off\":\"OFF\",";
+    // Ohne Vorlage schickt HA der Sirene JSON ({"state":"ON"}) statt ON/OFF. Ton, Dauer und Lautstärke kann das Relais nicht
+    if (String(comp) == "siren")
+      p += "\"command_template\":\"{{ value }}\",\"support_duration\":false,\"support_volume_set\":false,";
     if (cfg.ch[i].gewerk == 4) p += "\"device_class\":\"outlet\",";
     p += devJson(i, id) + "}";
     pub("homeassistant/" + String(comp) + "/" + uid + "/config", p);
