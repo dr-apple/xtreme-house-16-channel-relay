@@ -39,11 +39,13 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.36"
+#define FW_VERSION "0.1.37"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
 #include <web_update.h>
+#include <power_reset.h>
+#include <wifi_scan.h>
 #include <device_ip.h>
 #include <device_button.h>
 // MQTT-Kennung und Hostname: relais16 oder relais16-<gerätename>
@@ -657,13 +659,14 @@ static void wifiTick() {
     return;
   }
   if (!wifiLostSince) wifiLostSince = millis();
-  if (!apOn && millis() - wifiLostSince > AP_AFTER_MS) {
+  const bool none = !net.ssid1[0] && !net.ssid2[0];
+  if (!apOn && (none || millis() - wifiLostSince > AP_AFTER_MS)) {
     WiFi.mode(WIFI_AP_STA);
     WiFi.softAP(AP_SSID);  // offen, nur solange kein WLAN verbunden ist
     apOn = true;
     Serial.println("Setup-Netz offen");
   }
-  if (millis() - lastWifiTry > 10000) {
+  if (!none && !xhWifiScanBusy() && millis() - lastWifiTry > 10000) {
     lastWifiTry = millis();
     wifiMulti.run();
   }
@@ -1145,6 +1148,10 @@ static void setupWeb() {
     scheduleRestart();
   });
   server.on("/api/config", HTTP_GET, sendConfig);
+  server.on("/api/wifi", HTTP_GET, [](AsyncWebServerRequest *req) {
+    if (busyChecking(req)) return;
+    xhWifiScanSend(req);
+  });
   server.on("/api/config", HTTP_POST, applyConfig, nullptr, bodyCollect);
   server.on("/api/network", HTTP_POST, applyNetwork, nullptr, bodyCollect);
   server.on("/api/export", HTTP_POST, applyExport, nullptr, bodyCollect);
@@ -1214,7 +1221,24 @@ void setup() {
     sumUntil[i] = 0;
   }
   loadPositions();
+  // Fünfmal kurz Strom aus und ein: WLAN vergessen, danach öffnet das Gerät sein Setup-Netz.
+  // Sektor 2 im sonst ungenutzten Dateisystem-Bereich, davor liegen die Positionen
+  const bool wifiForgotten = xhPowerReset(FS_PHYS_ADDR + 2 * XH_RESET_SECTOR);
+  if (wifiForgotten) {
+    memset(net.ssid1, 0, sizeof(net.ssid1));
+    memset(net.pass1, 0, sizeof(net.pass1));
+    memset(net.ssid2, 0, sizeof(net.ssid2));
+    memset(net.pass2, 0, sizeof(net.pass2));
+    saveNet();
+    xhPowerResetDone();
+    Serial.println("WLAN-Daten gelöscht");
+  }
   WiFi.mode(WIFI_STA);
+  if (wifiForgotten) {  // auch Zugangsdaten, die der Chip selbst gespeichert hat
+    WiFi.persistent(true);
+    WiFi.disconnect();
+    WiFi.persistent(false);
+  }
   WiFi.hostname(gBase.c_str());
   WiFi.setAutoReconnect(true);
   if (net.ssid1[0]) wifiMulti.addAP(net.ssid1, net.pass1);
@@ -1229,7 +1253,9 @@ void setup() {
 }
 
 void loop() {
+  xhPowerResetLoop();
   wifiTick();
+  xhWifiScanTick(true);  // die Suche von wifiMulti blockiert, läuft hier also nie gleichzeitig
   MDNS.update();
   ArduinoOTA.handle();
   mqttConnectIfNeeded();
