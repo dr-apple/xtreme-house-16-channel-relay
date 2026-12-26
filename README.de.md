@@ -20,6 +20,8 @@ Die Kanäle sind Schaltkanäle für Licht, Ventilator, Sirene, Summer, Pumpe und
 - 16 Kanäle: Schaltkanäle oder Rollläden (Auf-/Zu-Relais mit Laufzeit)
 - Gewerke: Licht, Heizlüfter, Elektrische Heizung, Ventilator, Steckdose, Pumpe, Ventil, Rollladen, Garagentor, Leinwand, Sirene, Lautsprecher, Subwoofer, Summer, Türöffner, Zeitschalter, Frei
 - Rollläden mit Live-Position: Während der Fahrt wird die Position jede Sekunde gemeldet, Home Assistant zeigt den Verlauf
+- [Zeitschaltuhr](#zeitschaltuhr) mit 16 Schaltzeiten, läuft im Gerät ohne Home Assistant (ab 0.1.38)
+- [Ventile](#ventile) schließen nach einer festen Höchstzeit von selbst (ab 0.1.38)
 - MQTT-Discovery für Home Assistant, der Raum wird als Bereich übergeben
 - Weboberfläche auf Deutsch und Englisch, hell und dunkel
 - Export und Import der Konfiguration, Zugangsdaten optional verschlüsselt
@@ -61,6 +63,28 @@ Die Position bleibt über einen Neustart, ein Firmware-Update und einen Stromaus
 
 ![Rollladen in Home Assistant](docs/images/ha-rollladen.png)
 
+## Zeitschaltuhr
+
+Ab 0.1.38. Bis zu 16 Schaltzeiten mit Uhrzeit, Wochentagen, Kanal und Aktion: *An* und *Aus* für Schaltkanäle, *Auf* und *Zu* für Rollläden. Einstellbar in der Weboberfläche unter *Zeitplan* oder in Home Assistant über die [xtreme-house-integration](https://github.com/dr-apple/xtreme-house-integration) ab 0.1.53.
+
+![Zeitplan](docs/images/web-zeitplan.jpg)
+
+Der Plan liegt im Gerät und läuft ohne Home Assistant und ohne WLAN. Die Uhrzeit holt das Modul vom Router oder aus dem Internet. Nach einem Stromausfall braucht es dafür einmal WLAN. Verpasste Zeiten holt es nicht nach.
+
+## Ventile
+
+Ab 0.1.38. Ein Kanal mit dem Gewerk *Ventil* schließt spätestens nach der eingestellten Zeit, 1 bis 1440 Minuten, voreingestellt sind 30. Den Wert änderst du in der Konfiguration oder in Home Assistant (*Maximale Öffnungszeit*).
+
+![Ventil](docs/images/web-ventil.jpg)
+
+- Die Abschaltung läuft im Gerät und braucht weder WLAN noch MQTT, Home Assistant oder die Uhrzeit.
+- Die Zeit zählt ab dem Öffnen. Ein weiterer Befehl zum Öffnen verlängert sie nicht.
+- Nach einem Neustart oder Stromausfall ist das Ventil zu.
+
+**Achtung beim Update:** Vorhandene Ventil-Kanäle schließen ab 0.1.38 nach 30 Minuten. Stelle den Wert passend ein. Soll ein Ausgang unbegrenzt an bleiben, wähle das Gewerk *Frei*.
+
+Gegen ein klemmendes Relais oder Ventil hilft die Abschaltung nicht. Nimm für Wasser ein stromlos geschlossenes Ventil und zusätzlich einen Wassersensor.
+
 ## MQTT
 
 | Topic | Inhalt |
@@ -72,6 +96,10 @@ Die Position bleibt über einen Neustart, ein Firmware-Update und einen Stromaus
 | `<gerät>/<rollladen>/position` | Position in % (während der Fahrt jede Sekunde) |
 | `<gerät>/<rollladen>/laufzeit/state`, `…/laufzeit/set` | Laufzeit Auf in ms lesen und setzen |
 | `<gerät>/<rollladen>/laufzeit_zu/state`, `…/laufzeit_zu/set` | Laufzeit Zu in ms lesen und setzen |
+| `<gerät>/<kanal>/max/state`, `…/max/set` | Maximale Öffnungszeit eines Ventils in Minuten (ab 0.1.38) |
+| `<gerät>/plan/state`, `…/plan/set`, `…/plan/info` | Zeitplan als JSON lesen und setzen, planbare Kanäle (ab 0.1.38) |
+| `<gerät>/plan_on/state`, `…/plan_on/set` | Zeitschaltuhr `ON` oder `OFF` |
+| `<gerät>/plan_next/state` | Nächste Schaltung als Text |
 | `<gerät>/availability` | `online` oder `offline`, Home Assistant zeigt das Modul bei einem Ausfall als nicht verfügbar (ab 0.1.34) |
 | `<gerät>/fw/state` | Firmware-Information für Home Assistant |
 | `<gerät>/reboot/set` | Befehl `PRESS` startet das Modul neu |
@@ -91,6 +119,7 @@ Das Modul wird über MQTT-Discovery gefunden. Seine Kanäle verknüpfst du in Ho
 | `/api/relay?ch=9&v=1` | POST | Schaltkanal ein (`v=1`) oder aus (`v=0`). Kanäle zählen ab **1** |
 | `/api/cover?ch=1&a=open` | POST | Rollladen fahren: `open`, `close` oder `stop` |
 | `/api/config` | GET / POST | Konfiguration lesen und speichern |
+| `/api/plan` | GET / POST | Zeitplan lesen und speichern (ab 0.1.38) |
 | `/api/network` | POST | WLAN und MQTT speichern |
 | `/api/update` | POST | Firmware-Datei hochladen (`firmware=@…`) |
 | `/api/update/check`, `/api/update/info` | POST / GET | Update-Prüfung |

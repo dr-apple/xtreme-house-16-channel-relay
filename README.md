@@ -20,6 +20,8 @@ The channels are switch channels for lights, fans, sirens, buzzers, pumps and th
 - 16 channels: switch channels or shutters (open/close relays with run time)
 - Device types: light, fan heater, electric heating, fan, socket, pump, valve, shutter, garage door, projector screen, siren, speaker, subwoofer, buzzer, door opener, timer switch, free
 - Shutters with live position: the position is reported every second while moving, so Home Assistant shows the progress
+- [Timer](#timer) with 16 switching times, runs in the device without Home Assistant (from 0.1.38)
+- [Valves](#valves) close by themselves after a fixed maximum time (from 0.1.38)
 - MQTT discovery for Home Assistant, the room is passed as area
 - Web interface in German and English, light and dark theme
 - Export and import of the configuration, credentials optionally encrypted
@@ -61,6 +63,28 @@ The position survives a restart, a firmware update and a power failure (from 0.1
 
 ![Shutter in Home Assistant](docs/images/ha-rollladen.png)
 
+## Timer
+
+From 0.1.38. Up to 16 switching times with time, weekdays, channel and action: *on* and *off* for switch channels, *open* and *close* for shutters. Set them in the web interface under *Schedule* or in Home Assistant with [xtreme-house-integration](https://github.com/dr-apple/xtreme-house-integration) 0.1.53 or later.
+
+![Schedule](docs/images/web-zeitplan.jpg)
+
+The schedule is stored in the device and runs without Home Assistant and without Wi-Fi. The module gets the time from the router or the internet. After a power failure it needs Wi-Fi once for that. Missed times are not caught up.
+
+## Valves
+
+From 0.1.38. A channel of type *Valve* closes at the latest after the configured time, 1 to 1440 minutes, 30 by default. Change the value in the configuration or in Home Assistant (*Maximale Öffnungszeit*).
+
+![Valve](docs/images/web-ventil.jpg)
+
+- The cut-off runs in the device and needs no Wi-Fi, MQTT, Home Assistant or clock time.
+- The time counts from opening. Another open command does not extend it.
+- After a restart or a power failure the valve is closed.
+
+**Note when updating:** existing valve channels close after 30 minutes from 0.1.38 on. Set a suitable value. If an output has to stay on without a limit, use the type *Free*.
+
+The cut-off does not help against a stuck relay or valve. For water, use a normally closed valve and a water sensor as well.
+
 ## MQTT
 
 | Topic | Content |
@@ -72,6 +96,10 @@ The position survives a restart, a firmware update and a power failure (from 0.1
 | `<device>/<shutter>/position` | Position in % (every second while moving) |
 | `<device>/<shutter>/laufzeit/state`, `…/laufzeit/set` | Read and set the open run time in ms |
 | `<device>/<shutter>/laufzeit_zu/state`, `…/laufzeit_zu/set` | Read and set the close run time in ms |
+| `<device>/<channel>/max/state`, `…/max/set` | Maximum opening time of a valve in minutes (from 0.1.38) |
+| `<device>/plan/state`, `…/plan/set`, `…/plan/info` | Read and set the schedule as JSON, channels that can be scheduled (from 0.1.38) |
+| `<device>/plan_on/state`, `…/plan_on/set` | Timer `ON` or `OFF` |
+| `<device>/plan_next/state` | Next switching time as text |
 | `<device>/availability` | `online` or `offline`, Home Assistant shows the module as unavailable when it fails (from 0.1.34) |
 | `<device>/fw/state` | Firmware information for Home Assistant |
 | `<device>/reboot/set` | Command `PRESS` reboots the module |
@@ -91,6 +119,7 @@ The module is found through MQTT discovery. You link its channels in Home Assist
 | `/api/relay?ch=9&v=1` | POST | Turn a switch channel on (`v=1`) or off (`v=0`). Channels count from **1** |
 | `/api/cover?ch=1&a=open` | POST | Move a shutter: `open`, `close` or `stop` |
 | `/api/config` | GET / POST | Read and save the configuration |
+| `/api/plan` | GET / POST | Read and save the schedule (from 0.1.38) |
 | `/api/network` | POST | Save Wi-Fi and MQTT |
 | `/api/update` | POST | Upload a firmware file (`firmware=@…`) |
 | `/api/update/check`, `/api/update/info` | POST / GET | Update check |

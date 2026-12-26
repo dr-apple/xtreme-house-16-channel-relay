@@ -11,11 +11,11 @@ static const char XH_P_DEVJS[] PROGMEM = R"HTML(
 var GW=[["Licht","Light"],["Heizlüfter","Fan heater"],["Elektrische Heizung","Electric heater"],["Ventilator","Fan"],["Steckdose","Socket"],["Pumpe","Pump"],["Rollladen","Blind"],["Frei","Free"],["Garagentor","Garage door"],["Ventil","Valve"],["Sirene","Siren"],["Lautsprecher","Speaker"],["Subwoofer","Subwoofer"],["Summer","Buzzer"],["Türöffner","Door opener"],["Leinwand","Projection screen"],["Zeitschalter","Timer"]];
 
 function DEV_NAME(c){return "16 Kanal Relais";}  // Name ohne eigenen Eintrag
-var DEV_VIEWS=["relais","status","einst"];
+var DEV_VIEWS=["relais","plan","status","einst"];
 var TXD={
 de:{relais:"Steuerung",testTitel:"Alle Kanäle testen",testHinweis:"Schaltet alle Schaltkanäle gleichzeitig ein oder aus. Rollläden sind ausgenommen.",testAn:"Alle einschalten",testAus:"Alle ausschalten",testSeq:"Testmodus: nacheinander ein, dann rückwärts aus (1 s Pause)",testSeqWarn:"Achtung: Die Schaltkanäle werden nacheinander eingeschaltet (1 s Pause) und danach rückwärts wieder ausgeschaltet. Angeschlossene Geräte reagieren dabei. Wirklich starten?",testWarn:"Achtung: Alle Schaltkanäle werden gleichzeitig geschaltet. Angeschlossene Geräte wie Heizung, Pumpe, Sirene oder Lautsprecher reagieren sofort. Wirklich fortfahren?",konfig:"Konfiguration",netz:"Netzwerk",update:"Update",
  aus:"Aus",schalter:"Schalter",rollladen:"Rollladen",auf:"Auf",zu:"Zu",stopp:"Stopp",an:"An",
- kanal:"Kanal",name:"Name",gewerk:"Gewerk",typ:"Typ",laufzeitAuf:"Laufzeit Auf (ms)",laufzeitZu:"Laufzeit Zu (ms)",impuls:"Impuls (ms)",zeitAb:"Abschaltung nach (ms)",
+ kanal:"Kanal",name:"Name",gewerk:"Gewerk",typ:"Typ",laufzeitAuf:"Laufzeit Auf (ms)",laufzeitZu:"Laufzeit Zu (ms)",impuls:"Impuls (ms)",zeitAb:"Abschaltung nach (ms)",ventMax:"Schließt spätestens nach (min)",ventHint:"Das Gerät schließt das Ventil von selbst, auch ohne WLAN und Home Assistant.",schliesst:"schließt in",
  belegt:"Belegt durch Rollladen",raum:"Raum",ort:"Gerätename",ortPh:"z. B. Garage (leer = 16 Kanal Relais)",mroom:"Raum (Hauptgerät)",ortHint:"Der Gerätename ist die eindeutige Kennung für MQTT und HA und erscheint als Hauptgerät mit Firmware-Update. Ändert sich der Name, startet das Gerät neu. Die Kanäle sind eigene Geräte, die den Raum des Hauptgeräts übernehmen, solange kein eigener Raum gesetzt ist.",raumKeiner:"– kein Raum –",raumEigen:"Eigener Raum…",raumEigenPh:"Raumname eingeben",updInst:"Jetzt installieren",updLaed:"Lade herunter…",impPassHint:"Passphrase der Datei (nur bei verschlüsselten Dateien)",raumHint:"Wird an Home Assistant übergeben und dem Gerät als Bereich zugeordnet.",
  keineKanaele:"Noch keine Kanäle aktiv. Unter Konfiguration einrichten.",
  wlan1:"WLAN 1",wlan2:"WLAN 2",ssid:"Netzwerk (SSID)",passwort:"Passwort",gespeichertPw:"gespeichert, leer lassen zum Behalten",leerPw:"Passwort",
@@ -40,7 +40,7 @@ de:{relais:"Steuerung",testTitel:"Alle Kanäle testen",testHinweis:"Schaltet all
 },
 en:{relais:"Control",testTitel:"Test all channels",testHinweis:"Switches all switch channels on or off at once. Shutters are excluded.",testAn:"Switch all on",testAus:"Switch all off",testSeq:"Test mode: switch on one after another, then off in reverse (1 s pause)",testSeqWarn:"Warning: the switch channels are turned on one after another (1 s pause), then turned off in reverse. Connected devices react during this. Start now?",testWarn:"Warning: all switch channels are switched at once. Connected devices such as heaters, pumps, sirens or speakers react immediately. Continue?",konfig:"Configuration",netz:"Network",update:"Update",
  aus:"Off",schalter:"Switch",rollladen:"Blind",auf:"Open",zu:"Close",stopp:"Stop",an:"On",
- kanal:"Channel",name:"Name",gewerk:"Type",typ:"Kind",laufzeitAuf:"Run time open (ms)",laufzeitZu:"Run time close (ms)",impuls:"Pulse (ms)",zeitAb:"Switch off after (ms)",
+ kanal:"Channel",name:"Name",gewerk:"Type",typ:"Kind",laufzeitAuf:"Run time open (ms)",laufzeitZu:"Run time close (ms)",impuls:"Pulse (ms)",zeitAb:"Switch off after (ms)",ventMax:"Closes after at most (min)",ventHint:"The device closes the valve by itself, even without Wi-Fi and Home Assistant.",schliesst:"closes in",
  belegt:"Used by blind",raum:"Room",ort:"Device name",ortPh:"e.g. garage (empty = 16 Kanal Relais)",mroom:"Room (main device)",ortHint:"The device name is the unique id for MQTT and HA and shows as main device with firmware update. Changing it restarts the device. Channels are separate devices and take the room of the main device unless they have their own.",raumKeiner:"– no room –",raumEigen:"Custom room…",raumEigenPh:"Enter room name",updInst:"Install now",updLaed:"Downloading…",impPassHint:"Passphrase of the file (only for encrypted files)",raumHint:"Passed to Home Assistant and used as the device area.",
  keineKanaele:"No channels set up yet. Go to Configuration.",
  wlan1:"Wi-Fi 1",wlan2:"Wi-Fi 2",ssid:"Network (SSID)",passwort:"Password",gespeichertPw:"saved, leave empty to keep",leerPw:"Password",
@@ -113,7 +113,7 @@ function renderRelais(){
           }else if(c.sw){
             html+='<div class="card"><div class="row"><div style="flex:1;min-width:0"><h3>'+esc(c.n)+'</h3><div class="kind">'+esc(gname(c.g))+' · '+t("kanal")+' '+n+'</div></div>'+
               '<button class="switch" role="switch" aria-checked="'+(c.on?"true":"false")+'" data-act="relay" data-ch="'+n+'" data-v="'+(c.on?0:1)+'" aria-label="'+esc(c.n)+'"></button></div>'+
-              '<div class="state" style="margin-top:10px">'+(c.on?t("an"):t("aus"))+'</div></div>';
+              '<div class="state" style="margin-top:10px">'+(c.on?t("an"):t("aus"))+(c.left!==undefined?" · "+t("schliesst")+" "+(c.left>90?Math.ceil(c.left/60)+" min":c.left+" s"):"")+'</div></div>';
           }
         });
         html+='</div>';
@@ -172,7 +172,7 @@ function loadKonfig(){
     cfgOrt=c.name||"";
     cfgMRoom=c.groom||"";
     cfgMOwn=false;
-    cfgDraft=c.ch.map(function(x){return {t:x.t,n:x.n,g:x.g,lz:x.lz,lzz:x.lzz,r:x.r||""};});
+    cfgDraft=c.ch.map(function(x){return {t:x.t,n:x.n,g:x.g,lz:x.lz,lzz:x.lzz,vm:x.vm,r:x.r||""};});
     cfgSnapshot=JSON.stringify(cfgDraft);
     drawKonfig();
   }).catch(function(){$("kbody").innerHTML='<div class="banner">'+esc(t("offline"))+'</div>';});
@@ -214,7 +214,8 @@ function drawKonfig(){
   cfgDraft.forEach(function(c,i){
     var off=d.occ[i];
     var isSum=!off&&c.t===1&&(c.g===13||c.g===16);
-    var showLz=d.roll[i]||isSum;
+    var isVent=!off&&c.t===1&&c.g===9;
+    var showLz=d.roll[i]||isSum||isVent;
     html+='<div class="card chan'+(c.t===0||off?' off':'')+'">'+
       '<div class="chan-head"><div class="num">'+(i+1)+'</div><div class="kind" style="flex:1">'+t("kanal")+' '+(i+1)+(off?' · '+esc(t("belegt")):'')+'</div></div>';
     if(!off){
@@ -232,6 +233,8 @@ function drawKonfig(){
         if(d.roll[i]){
           html+='<div><label>'+t("laufzeitAuf")+'</label><input type="number" min="100" max="3600000" value="'+c.lz+'" data-cfg="lz" data-i="'+i+'"></div>'+
             '<div><label>'+t("laufzeitZu")+'</label><input type="number" min="100" max="3600000" value="'+c.lzz+'" data-cfg="lzz" data-i="'+i+'"></div>';
+        }else if(isVent){
+          html+='<div><label for="v'+i+'">'+t("ventMax")+'</label><input id="v'+i+'" type="number" min="1" max="1440" value="'+c.vm+'" data-cfg="vm" data-i="'+i+'"><div class="hint">'+esc(t("ventHint"))+'</div></div>';
         }else{
           html+='<div><label>'+t(c.g===16?"zeitAb":"impuls")+'</label><input type="number" min="100" max="3600000" value="'+c.lz+'" data-cfg="lz" data-i="'+i+'"></div>';
         }
@@ -267,6 +270,7 @@ document.addEventListener("change",function(e){
   else if(k==="g"){cfgDraft[i].g=+el.value;drawKonfig();}
   else if(k==="lz")cfgDraft[i].lz=Math.min(3600000,Math.max(100,+el.value||100));
   else if(k==="lzz")cfgDraft[i].lzz=Math.min(3600000,Math.max(100,+el.value||100));
+  else if(k==="vm")cfgDraft[i].vm=Math.min(1440,Math.max(1,Math.round(+el.value)||1));
   else if(k==="r")cfgDraft[i].r=el.value.slice(0,16);
   else if(k==="rsel"){
     if(el.value==="__own"){cfgDraft[i].r="";cfgDraft[i].own=true;drawKonfig();setTimeout(function(){var f=$("r"+i);if(f)f.focus();},0);}
@@ -276,7 +280,7 @@ document.addEventListener("change",function(e){
 
 function saveKonfig(){
   var btn=$("saveK");btn.disabled=true;
-  var body={name:cfgOrt,groom:cfgMRoom,ch:cfgDraft.map(function(c){return {t:c.t,n:c.n,g:c.g,lz:c.lz,lzz:c.lzz,r:c.r};})};
+  var body={name:cfgOrt,groom:cfgMRoom,ch:cfgDraft.map(function(c){return {t:c.t,n:c.n,g:c.g,lz:c.lz,lzz:c.lzz,vm:c.vm,r:c.r};})};
   api("POST","/api/config",body).then(function(r){
     cfgSnapshot=JSON.stringify(cfgDraft);
     setBrand(cfgOrt);

@@ -11,6 +11,7 @@
 #include <ESP8266mDNS.h>
 #include <ArduinoOTA.h>
 #include <Updater.h>
+#include <Ticker.h>
 #include <ESPAsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include <PubSubClient.h>
@@ -39,7 +40,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.37"
+#define FW_VERSION "0.1.38"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -48,6 +49,7 @@
 #include <wifi_scan.h>
 #include <device_ip.h>
 #include <device_button.h>
+#include <week_plan.h>
 // MQTT-Kennung und Hostname: relais16 oder relais16-<gerätename>
 static String gBase = BASE_DEFAULT;
 static String gMainName = "";  // Gerätename (leer = 16 Kanal Relais), bildet die MQTT-Kennung
@@ -87,6 +89,7 @@ static const Gewerk GEWERKE[] = {
     {"Zeitschalter", "mdi:timer-outline", ""},
 };
 static const uint8_t NUM_GEW = sizeof(GEWERKE) / sizeof(GEWERKE[0]);
+static const uint8_t G_VENTIL = 9;  // schließt spätestens nach der maximalen Öffnungszeit von selbst
 static const uint8_t G_SUMMER = 13;
 static const uint8_t G_ZEIT = 16;  // Zeitschalter: schaltet nach der Laufzeit selbst ab
 
@@ -145,6 +148,28 @@ static uint32_t clampLz(long v) {
 static void saveLz() {
   lzc.magic = LZ_MAGIC;
   EEPROM.put(LZ_OFF, lzc);
+  EEPROM.commit();
+}
+
+// Zeitschaltuhr, dahinter die maximale Öffnungszeit der Ventile. Beides eigene EEPROM-Bereiche.
+static const int PLAN_OFF = 1240;
+static const int VENT_OFF = 1352;
+static const uint32_t VENT_MAGIC = 0x564E5431;  // "VNT1"
+static const uint16_t VENT_MAX_MIN = 1440, VENT_DEFAULT_MIN = 30;
+struct VentCfg {
+  uint32_t magic;
+  uint16_t min[NUM_CH];  // Minuten
+};
+static VentCfg vent;
+static_assert(LZ_OFF + sizeof(LzCfg) <= PLAN_OFF && PLAN_OFF + sizeof(XhPlan) <= VENT_OFF && VENT_OFF + sizeof(VentCfg) <= 2048, "EEPROM-Aufteilung");
+static XhPlan plan, planNew;
+static bool planNewPending = false, dirtyPlan = false;
+static XhPlanClock planClock;
+
+static uint16_t clampVent(long v) { return v < 1 ? 1 : v > VENT_MAX_MIN ? VENT_MAX_MIN : v; }
+
+static void saveVent() {
+  EEPROM.put(VENT_OFF, vent);
   EEPROM.commit();
 }
 
@@ -209,6 +234,8 @@ static bool hasLaufzeit(uint8_t i) { return isRollladen(i) || isTimed(i); }
 static bool isSwitchLike(uint8_t i) {
   return cfg.ch[i].type == TYPE_SCHALTER && !occupied(i);
 }
+
+static bool isValve(uint8_t i) { return isSwitchLike(i) && cfg.ch[i].gewerk == G_VENTIL; }
 
 static const char *compType(uint8_t g) {
   if (g >= NUM_GEW) return "switch";
@@ -296,6 +323,45 @@ static void coverTick() {
       coverStop(i, false);
     }
   }
+}
+
+// ---------------------------------------------------------------- Ventile
+// Läuft über einen Ticker und nicht über loop(): ein hängender MQTT-Server oder die WLAN-Suche halten loop() mehrere
+// Sekunden auf, das Ventil muss trotzdem pünktlich schließen. Die Zeit zählt ab dem Öffnen, ein weiteres
+// "Auf" verlängert sie nicht. Uhrzeit, WLAN und Home Assistant werden dafür nicht gebraucht.
+static Ticker valveTicker;
+static uint32_t valveSince[NUM_CH];
+static uint16_t valveOpen = 0;  // Bit je Kanal: Öffnung wird überwacht
+static uint16_t valvePub = 0;   // von selbst geschlossen, loop() meldet es
+
+static uint32_t valveLimitMs(uint8_t i) { return vent.min[i] * 60000UL; }
+
+static void valveGuard() {
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    const uint16_t bit = 1 << i;
+    if (!relayOn(i)) {
+      valveOpen &= ~bit;
+    } else if (isValve(i)) {
+      if (!(valveOpen & bit)) {
+        valveOpen |= bit;
+        valveSince[i] = millis();
+      } else if (millis() - valveSince[i] >= valveLimitMs(i)) {
+        relaySet(i, false);
+        valveOpen &= ~bit;
+        valvePub |= bit;
+      }
+    } else if (valveOpen & bit) {  // Kanal bei offenem Ventil umgestellt
+      valveOpen &= ~bit;
+      if (moving[i] || (i && moving[i - 1])) continue;
+      relaySet(i, false);
+      valvePub |= bit;
+    }
+  }
+  // Ausgänge regelmäßig neu schreiben: ein gestörter I2C-Befehl darf kein Ventil offen lassen
+  static uint8_t n = 0;
+  if (++n % 4) return;
+  mcpWrite(0x14, olat[0]);
+  mcpWrite(0x15, olat[1]);
 }
 
 // ---------------------------------------------------------------- Positionen merken
@@ -412,6 +478,10 @@ static void publishLaufzeit(uint8_t i) {
   if (isRollladen(i)) pub(base + "/laufzeit_zu/state", String(lzc.zu[i]));
 }
 
+static void publishVent(uint8_t i) {
+  if (isValve(i)) pub(gBase + "/" + chId(i) + "/max/state", String(vent.min[i]));
+}
+
 // ---------------------------------------------------------------- Discovery
 // Ein HA-Gerät je Kanal (Rollladen = Auf-Kanal), Name = Kanalname, Bereich = Raum des Kanals
 static String devJson(uint8_t i, const String &ident) {
@@ -482,6 +552,14 @@ static void publishDiscovery(uint8_t i) {
   } else {
     clearTopic(lzAuf);
   }
+  const String vt = "homeassistant/number/" + uid + "_max/config";
+  if (isValve(i)) {
+    pub(vt, "{\"name\":\"" + name + " Maximale Öffnungszeit\",\"unique_id\":\"" + uid + "_max\",\"icon\":\"mdi:timer-lock-outline\",\"command_topic\":\"" +
+                gBase + "/" + id + "/max/set\",\"state_topic\":\"" + gBase + "/" + id + "/max/state\",\"min\":1,\"max\":" + VENT_MAX_MIN +
+                ",\"step\":1,\"unit_of_measurement\":\"min\",\"mode\":\"box\",\"entity_category\":\"config\"," + devJson(i, id) + "}");
+  } else {
+    clearTopic(vt);
+  }
   if (isRollladen(i)) {
     pub(lzZu, "{\"name\":\"" + name + " Laufzeit Zu\",\"unique_id\":\"" + String(gBase) + "_" + rid +
                   "_laufzeit_zu\",\"command_topic\":\"" + gBase + "/" + rid + "/laufzeit_zu/set\",\"state_topic\":\"" + gBase +
@@ -501,11 +579,18 @@ static void publishAll() {
     publishSwitch(i);
     publishCover(i);
     publishLaufzeit(i);
+    publishVent(i);
   }
+  dirtyPlan = true;
 }
 
 // ---------------------------------------------------------------- Befehle
 static void switchCmd(uint8_t i, const String &p) {
+  if (p == "OFF") valveOpen &= ~(1 << i);
+  else if (p == "ON" && isValve(i) && !relayOn(i)) {
+    valveOpen |= 1 << i;
+    valveSince[i] = millis();
+  }
   if (isTimed(i)) {
     if (p == "ON") {
       relaySet(i, true);
@@ -530,6 +615,78 @@ static void setLaufzeit(uint8_t i, bool open, const String &p) {
   publishLaufzeit(i);
 }
 
+// ---------------------------------------------------------------- Zeitschaltuhr
+static String cleanName(const String &in);
+// Passt die Schaltzeit zum jetzigen Gewerk? Sonst bleibt sie gespeichert und wird übersprungen
+static bool planFits(const XhSlot &s) {
+  const uint8_t i = s.ch - 1;
+  if (isRollladen(i)) return s.act == XP_OPEN || s.act == XP_CLOSE;
+  return isSwitchLike(i) && s.act <= XP_ON;
+}
+static String planWhat(const XhSlot &s) {
+  static const char *const T[] = {" Aus", " An", " Auf", " Zu"};
+  return cleanName(cfg.ch[s.ch - 1].name) + (s.act <= XP_CLOSE ? T[s.act] : "");
+}
+// Was sich planen lässt, für Weboberfläche und Home Assistant
+static String planInfo() {
+  String s;
+  s.reserve(900);
+  s = "\"max\":" + String(XH_PLAN_MAX) + ",\"ch\":[";
+  bool first = true;
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    if (!isRollladen(i) && !isSwitchLike(i)) continue;
+    s += String(first ? "" : ",") + "{\"c\":" + (i + 1) + ",\"n\":\"" + cleanName(cfg.ch[i].name) + "\",\"a\":" + (isRollladen(i) ? "[\"open\",\"close\"]}" : "[\"on\",\"off\"]}");
+    first = false;
+  }
+  return s + "]";
+}
+static void setPlan(const XhPlan &p) {
+  dirtyPlan = true;  // auch ohne Änderung melden, Home Assistant wartet auf die Bestätigung
+  if (!memcmp(&plan, &p, sizeof(plan))) return;
+  plan = p;
+  EEPROM.put(PLAN_OFF, plan);
+  EEPROM.commit();
+}
+static void planFire(const XhSlot &s) {
+  if (!planFits(s)) return;
+  const uint8_t i = s.ch - 1;
+  if (s.act <= XP_ON) switchCmd(i, s.act == XP_ON ? "ON" : "OFF");
+  else coverMove(i, s.act == XP_OPEN);
+}
+static void planTick() {
+  static uint32_t at = 0;
+  static String shown;
+  if (planNewPending) {
+    planNewPending = false;
+    setPlan(planNew);
+  }
+  const bool dirty = dirtyPlan && mqtt.connected();
+  if (!dirty && millis() - at < 1000) return;
+  at = millis();
+  const time_t now = time(nullptr);
+  planClock.tick(plan, now, planFire);
+  if (!mqtt.connected()) return;
+  if (dirty) {
+    dirtyPlan = false;
+    pub(gBase + "/plan/info", "{" + planInfo() + "}");
+    pub(gBase + "/plan/state", xhPlanJson(plan));
+    pub(gBase + "/plan_on/state", plan.on ? "ON" : "OFF");
+  }
+  const String next = xhPlanNextText(plan, now, planFits, planWhat);
+  if (!dirty && next == shown) return;
+  shown = next;
+  pub(gBase + "/plan_next/state", next);
+}
+
+static void timeTick() {
+  static bool started = false;
+  if (started || WiFi.status() != WL_CONNECTED) return;
+  started = true;
+  static String gw;  // configTime merkt sich nur den Zeiger
+  gw = WiFi.gatewayIP().toString();
+  configTime("CET-1CEST,M3.5.0,M10.5.0/3", gw.c_str(), "pool.ntp.org");  // zuerst der Router
+}
+
 static void scheduleRestart();
 static void onMessage(char *topic, byte *payload, unsigned int len) {
   String t(topic);
@@ -537,18 +694,38 @@ static void onMessage(char *topic, byte *payload, unsigned int len) {
     scheduleRestart();
     return;
   }
+  if (!t.endsWith("/set")) return;  // eigene Meldungen kommen über das Abo zurück
   String p;
   p.reserve(len);
   for (unsigned int k = 0; k < len; k++) p += (char)payload[k];
   const String pre = String(gBase) + "/";
   if (!t.startsWith(pre)) return;
   const String rest = t.substring(pre.length());
+  if (rest == "plan/set") {
+    XhPlan np = plan;
+    DynamicJsonDocument d(3072);
+    if (!deserializeJson(d, p.begin()) && xhPlanParse(d.as<JsonObjectConst>(), np, NUM_CH)) setPlan(np);
+    else dirtyPlan = true;  // abgelehnt: den gültigen Stand noch einmal melden
+    return;
+  }
+  if (rest == "plan_on/set") {
+    if (p != "ON" && p != "OFF") return;
+    XhPlan np = plan;
+    np.on = p == "ON";
+    setPlan(np);
+    return;
+  }
   if (rest.length() < 4) return;
   const String kind = rest.substring(0, 2);
   const int idx = rest.substring(2, 4).toInt();
   if (idx < 1 || idx > NUM_CH) return;
   const uint8_t i = idx - 1;
-  if (kind == "ch" && rest.endsWith("/set")) {
+  if (kind == "ch" && rest.endsWith("/max/set")) {
+    if (!isValve(i)) return;
+    if (p.toInt() > 0) vent.min[i] = clampVent(p.toInt());
+    saveVent();
+    publishVent(i);
+  } else if (kind == "ch" && rest.endsWith("/set")) {
     if (isSwitchLike(i)) switchCmd(i, p);
   } else if (kind == "rl") {
     if (rest.endsWith("/set") && isRollladen(i)) {
@@ -593,6 +770,13 @@ static void loadConfig() {
   if (cfg.magic != CFG_MAGIC) loadDefaults();
   for (uint8_t i = 0; i < NUM_CH; i++) cfg.ch[i].name[12] = 0;
   loadLz();
+  EEPROM.get(PLAN_OFF, plan);
+  xhPlanCheck(plan, NUM_CH);
+  EEPROM.get(VENT_OFF, vent);
+  const bool ventOk = vent.magic == VENT_MAGIC;
+  vent.magic = VENT_MAGIC;
+  for (uint8_t i = 0; i < NUM_CH; i++)
+    if (!ventOk || vent.min[i] < 1 || vent.min[i] > VENT_MAX_MIN) vent.min[i] = VENT_DEFAULT_MIN;
 }
 
 static void saveConfig() {
@@ -603,7 +787,12 @@ static void saveConfig() {
 
 static void copyStr(char *dst, size_t n, const String &s) {
   memset(dst, 0, n);
-  s.substring(0, n - 1).toCharArray(dst, n);
+  size_t l = s.length();
+  if (l > n - 1) {  // Umlaute nicht in der Mitte durchschneiden, Home Assistant verwirft sonst die Nachricht
+    l = n - 1;
+    while (l && ((uint8_t)s[l] & 0xC0) == 0x80) l--;
+  }
+  memcpy(dst, s.c_str(), l);
 }
 
 static void loadNet() {
@@ -742,6 +931,10 @@ static void sendState(AsyncWebServerRequest *req) {
     o["sw"] = isSwitchLike(i);
     o["on"] = relayOn(i);
     o["pos"] = (int)livePos(i);
+    if (isValve(i) && relayOn(i) && (valveOpen >> i & 1)) {  // Sekunden bis zum Schließen
+      const uint32_t el = millis() - valveSince[i], lim = valveLimitMs(i);
+      o["left"] = el < lim ? (lim - el + 999) / 1000 : 0;
+    }
     o["mv"] = moving[i] ? (moveOpen[i] ? "o" : "c") : "";
   }
   req->send(200, "application/json", jsonStr(d));
@@ -761,6 +954,7 @@ static void sendConfig(AsyncWebServerRequest *req) {
     o["g"] = cfg.ch[i].gewerk;
     o["lz"] = lzc.on[i];
     o["lzz"] = lzc.zu[i];
+    o["vm"] = vent.min[i];
     o["r"] = dev.room[i];
   }
   JsonObject nw = d.createNestedObject("net");
@@ -818,6 +1012,7 @@ static void applyChannelsJson(JsonArrayConst ch, bool seconds) {
     }
     // lz/lzz in Millisekunden; ältere Exporte (Format 1) in Sekunden
     if (o.containsKey("lz")) lzc.on[i] = clampLz(seconds ? o["lz"].as<long>() * 1000L : o["lz"].as<long>());
+    if (o["vm"].is<int>()) vent.min[i] = clampVent(o["vm"].as<int>());
     if (o.containsKey("lzz")) lzc.zu[i] = clampLz(seconds ? o["lzz"].as<long>() * 1000L : o["lzz"].as<long>());
   }
 }
@@ -915,10 +1110,14 @@ static void clearDiscovery(const String &base) {
     for (const char *c : comps) clearTopic("homeassistant/" + String(c) + "/" + base + "_" + chId(i) + "/config");
     const String rid = rlId(i);
     clearTopic("homeassistant/cover/" + base + "_" + rid + "/config");
+    clearTopic("homeassistant/number/" + base + "_" + chId(i) + "_max/config");
     clearTopic("homeassistant/number/" + base + "_" + rid + "_laufzeit/config");
     clearTopic("homeassistant/number/" + base + "_" + rid + "_laufzeit_zu/config");
   }
   clearTopic("homeassistant/update/" + base + "_fw/config");
+  clearTopic("homeassistant/switch/" + base + "_plan/config");
+  clearTopic("homeassistant/sensor/" + base + "_plan_next/config");
+  for (const char *t : {"/plan/info", "/plan/state", "/plan_on/state", "/plan_next/state"}) clearTopic(base + t);
 }
 
 // Firmware-Stand für HA: installierte und neueste Version aus der GitHub-Prüfung
@@ -945,7 +1144,46 @@ static void publishFwDiscovery() {
   // IP-Adresse als Diagnose-Sensor, aus demselben Firmware-Status
   pub(xhIpDiscoveryTopic(gBase), xhIpDiscoveryPayload(gBase, mainTitle(), "16-Kanal Relais", mainArea()));
   pub(xhRebootDiscoveryTopic(gBase), xhRebootDiscoveryPayload(gBase, mainTitle(), "16-Kanal Relais", mainArea(), FW_VERSION));
+  const String devRef = ",\"device\":{\"identifiers\":[\"" + gBase + "\"]}}";
+  pub("homeassistant/switch/" + gBase + "_plan/config",
+      "{\"name\":\"Zeitschaltuhr\",\"unique_id\":\"" + gBase + "_plan\",\"icon\":\"mdi:calendar-clock\",\"entity_category\":\"config\",\"command_topic\":\"" +
+          gBase + "/plan_on/set\",\"state_topic\":\"" + gBase + "/plan_on/state\"" + devRef);
+  pub("homeassistant/sensor/" + gBase + "_plan_next/config",
+      "{\"name\":\"Nächste Schaltung\",\"unique_id\":\"" + gBase + "_plan_next\",\"icon\":\"mdi:clock-outline\",\"entity_category\":\"diagnostic\",\"state_topic\":\"" +
+          gBase + "/plan_next/state\"" + devRef);
   publishFwState();
+}
+
+// Zeitschaltuhr: next = [Schaltzeit, Tage ab heute], wd = heutiger Wochentag (0 = Montag)
+static void sendPlan(AsyncWebServerRequest *req) {
+  if (busyChecking(req)) return;
+  const time_t now = time(nullptr);
+  String s = xhPlanJson(plan);
+  s.remove(s.length() - 1);
+  s += "," + planInfo();
+  if (now > 1700000000) {
+    const int32_t lm = xhLocalMinute(now);
+    uint8_t days = 0;
+    const int i = xhPlanNext(plan, lm, days, planFits);
+    s += ",\"time\":" + String((uint32_t)now) + ",\"wd\":" + String(xhWeekday(lm));
+    if (i >= 0) s += ",\"next\":[" + String(i) + "," + String(days) + "]";
+  }
+  req->send(200, "application/json", s + "}");
+}
+
+// Speichern und Melden übernimmt loop()
+static void applyPlan(AsyncWebServerRequest *req) {
+  String body = takeBody(req);
+  if (busyChecking(req)) return;
+  DynamicJsonDocument d(3072);
+  XhPlan p = planNewPending ? planNew : plan;
+  if (deserializeJson(d, body.begin()) || !xhPlanParse(d.as<JsonObjectConst>(), p, NUM_CH)) {
+    req->send(400, "application/json", "{\"ok\":false,\"err\":\"plan\"}");
+    return;
+  }
+  planNew = p;
+  planNewPending = true;
+  req->send(200, "application/json", "{\"ok\":true}");
 }
 
 static void applyConfig(AsyncWebServerRequest *req) {
@@ -958,6 +1196,7 @@ static void applyConfig(AsyncWebServerRequest *req) {
   }
   applyChannelsJson(d["ch"].as<JsonArray>(), false);
   saveLz();
+  saveVent();
   applyRoomsJson(d["ch"].as<JsonArray>());
   saveDev();
   saveConfig();
@@ -1035,6 +1274,7 @@ static String configPlainJson(bool secrets) {
     o["g"] = cfg.ch[i].gewerk;
     o["lz"] = lzc.on[i];
     o["lzz"] = lzc.zu[i];
+    o["vm"] = vent.min[i];
     o["r"] = dev.room[i];
   }
   if (secrets) {
@@ -1048,7 +1288,9 @@ static String configPlainJson(bool secrets) {
     nw["user"] = net.mqttUser;
     nw["mqttPass"] = net.mqttPass;
   }
-  return jsonStr(d);
+  String s = jsonStr(d);
+  s.remove(s.length() - 1);
+  return s + ",\"plan\":" + xhPlanJson(plan) + "}";
 }
 
 // Body: {"secrets":bool,"pass":"..."}. Antwort: Exportdatei als JSON.
@@ -1083,18 +1325,20 @@ static void applyExport(AsyncWebServerRequest *req) {
 
 // Body: Exportdatei (verschlüsselt oder nicht) plus optional "pass".
 static void applyImport(AsyncWebServerRequest *req) {
-  const String body = takeBody(req);
+  String body = takeBody(req);
   if (busyChecking(req)) return;
-  DynamicJsonDocument d(6144);
-  if (deserializeJson(d, body) || String(d["format"] | "") != "relais16-config") {
+  // Die Texte bleiben im Body bzw. in buf stehen, das spart die Hälfte des Arbeitsspeichers
+  DynamicJsonDocument d(body.indexOf("\"encrypted\":true") >= 0 ? 1024 : 5632);
+  if (deserializeJson(d, body.begin()) || String(d["format"] | "") != "relais16-config") {
     req->send(400, "application/json", "{\"ok\":false,\"err\":\"format\"}");
     return;
   }
-  DynamicJsonDocument pd(3072);
+  DynamicJsonDocument pd(0);
+  std::unique_ptr<uint8_t, decltype(&free)> plainBuf(nullptr, free);
   JsonObjectConst root;
   if (d["encrypted"] | false) {
     const String pass = d["pass"] | "";
-    const size_t cap = 3000;
+    const size_t cap = 3600;
     uint8_t *buf = (uint8_t *)malloc(cap);
     size_t len = 0;
     const bool ok = buf && openConfig(pass, d["salt"] | "", d["iv"] | "", d["data"] | "", d["mac"] | "", buf, cap, len);
@@ -1103,9 +1347,9 @@ static void applyImport(AsyncWebServerRequest *req) {
       req->send(403, "application/json", "{\"ok\":false,\"err\":\"pass\"}");
       return;
     }
-    const DeserializationError e = deserializeJson(pd, buf, len);
-    free(buf);
-    if (e) {
+    plainBuf.reset(buf);
+    pd = DynamicJsonDocument(5632);
+    if (deserializeJson(pd, (char *)buf, len)) {
       req->send(400, "application/json", "{\"ok\":false,\"err\":\"data\"}");
       return;
     }
@@ -1117,8 +1361,18 @@ static void applyImport(AsyncWebServerRequest *req) {
     req->send(400, "application/json", "{\"ok\":false,\"err\":\"data\"}");
     return;
   }
+  if (root.containsKey("plan")) {
+    XhPlan p = plan;
+    if (!xhPlanParse(root["plan"].as<JsonObjectConst>(), p, NUM_CH)) {
+      req->send(400, "application/json", "{\"ok\":false,\"err\":\"data\"}");
+      return;
+    }
+    planNew = p;
+    planNewPending = true;
+  }
   applyChannelsJson(root["ch"].as<JsonArrayConst>(), (d["version"] | 1) < 2);
   saveLz();
+  saveVent();
   applyRoomsJson(root["ch"].as<JsonArrayConst>());
   saveDev();
   saveConfig();
@@ -1152,6 +1406,8 @@ static void setupWeb() {
     if (busyChecking(req)) return;
     xhWifiScanSend(req);
   });
+  server.on("/api/plan", HTTP_GET, sendPlan);
+  server.on("/api/plan", HTTP_POST, applyPlan, nullptr, bodyCollect);
   server.on("/api/config", HTTP_POST, applyConfig, nullptr, bodyCollect);
   server.on("/api/network", HTTP_POST, applyNetwork, nullptr, bodyCollect);
   server.on("/api/export", HTTP_POST, applyExport, nullptr, bodyCollect);
@@ -1220,6 +1476,7 @@ void setup() {
     moving[i] = false;
     sumUntil[i] = 0;
   }
+  valveTicker.attach_ms(250, valveGuard);
   loadPositions();
   // Fünfmal kurz Strom aus und ein: WLAN vergessen, danach öffnet das Gerät sein Setup-Netz.
   // Sektor 2 im sonst ungenutzten Dateisystem-Bereich, davor liegen die Positionen
@@ -1262,6 +1519,14 @@ void loop() {
   mqtt.loop();
   coverTick();
   savePositions();
+  timeTick();
+  planTick();
+  if (valvePub) {
+    const uint16_t done = valvePub;
+    valvePub &= ~done;
+    for (uint8_t i = 0; i < NUM_CH; i++)
+      if (done >> i & 1) publishSwitch(i);
+  }
   for (uint8_t i = 0; i < NUM_CH; i++) {
     if (sumUntil[i] && (int32_t)(millis() - sumUntil[i]) >= 0) {
       sumUntil[i] = 0;
