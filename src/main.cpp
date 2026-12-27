@@ -40,12 +40,13 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.40"
+#define FW_VERSION "0.1.41"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
 #include <web_update.h>
 #include <power_reset.h>
+#include <clock_keep.h>
 #include <wifi_rescue.h>
 #include <wifi_scan.h>
 #include <device_ip.h>
@@ -709,13 +710,15 @@ static void planTick() {
   pub(gBase + "/plan_next/state", next);
 }
 
+static const char TZ_LOCAL[] = "CET-1CEST,M3.5.0,M10.5.0/3";
 static void timeTick() {
+  xhClockKeep(planClock.last);
   static bool started = false;
   if (started || WiFi.status() != WL_CONNECTED) return;
   started = true;
   static String gw;  // configTime merkt sich nur den Zeiger
   gw = WiFi.gatewayIP().toString();
-  configTime("CET-1CEST,M3.5.0,M10.5.0/3", gw.c_str(), "pool.ntp.org");  // zuerst der Router
+  configTime(TZ_LOCAL, gw.c_str(), "pool.ntp.org");  // zuerst der Router
 }
 
 static void scheduleRestart();
@@ -1501,6 +1504,7 @@ void setup() {
   Serial.println("\nrelais16 start, Version " FW_VERSION);
   EEPROM.begin(2048);
   loadConfig();
+  xhClockRestore(TZ_LOCAL, planClock.last);  // läuft nach einem Neustart auch ohne WLAN weiter
   loadNet();
   loadDev();
   loadName();

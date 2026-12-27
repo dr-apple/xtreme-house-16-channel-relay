@@ -57,7 +57,7 @@ Settings with configuration, network, backup, firmware and system:
 
 **Restart under load before 0.1.39:** many quick switching commands through the web interface or HTTP API, and several simultaneous requests during the update check, could restart the module. All relays drop out when that happens. Fixed from 0.1.39.
 
-**Wi-Fi not found again:** if the module has not found its way back to the Wi-Fi for 10 minutes, it restarts by itself, but only while no output is on. It waits while someone is connected to the setup network (from 0.1.40).
+**Wi-Fi not found again:** if the module has not found its way back to the Wi-Fi for 10 minutes, it restarts by itself, but only while no output is on. It waits while someone is connected to the setup network (from 0.1.40). Time and schedule keep running across the restart (from 0.1.41). In 0.1.40 the schedule stopped after it until the Wi-Fi was back.
 
 ## Shutters
 

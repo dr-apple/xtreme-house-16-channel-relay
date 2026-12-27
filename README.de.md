@@ -57,7 +57,7 @@ Einstellungen mit Konfiguration, Netzwerk, Sicherung, Firmware und System:
 
 **Neustart unter Last vor 0.1.39:** Viele schnelle Schaltbefehle über Weboberfläche oder HTTP-API und mehrere gleichzeitige Zugriffe während der Update-Prüfung konnten das Modul neu starten. Alle Relais fallen dabei ab. Ab 0.1.39 behoben.
 
-**WLAN nicht wiedergefunden:** Findet das Modul 10 Minuten lang nicht ins WLAN zurück, startet es von selbst neu, aber nur solange kein Ausgang eingeschaltet ist. Ist jemand mit dem Setup-Netz verbunden, wartet es (ab 0.1.40).
+**WLAN nicht wiedergefunden:** Findet das Modul 10 Minuten lang nicht ins WLAN zurück, startet es von selbst neu, aber nur solange kein Ausgang eingeschaltet ist. Ist jemand mit dem Setup-Netz verbunden, wartet es (ab 0.1.40). Uhrzeit und Zeitplan laufen über den Neustart weiter (ab 0.1.41). In 0.1.40 stand der Zeitplan danach still, bis wieder WLAN da war.
 
 ## Rollläden
 
