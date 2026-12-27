@@ -40,7 +40,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.38"
+#define FW_VERSION "0.1.39"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -318,7 +318,8 @@ static void coverTick() {
       lastLivePub[i] = millis();
       publishCover(i);
     }
-    if (millis() - moveStart[i] >= runtimeMs(i, moveOpen[i])) {
+    // Während der Meldung kann die Weboberfläche die Fahrt schon gestoppt haben
+    if (moving[i] && millis() - moveStart[i] >= runtimeMs(i, moveOpen[i])) {
       posv[i] = moveOpen[i] ? 100 : 0;
       coverStop(i, false);
     }
@@ -450,13 +451,42 @@ static void pub(const String &topic, const String &payload, bool retain = true) 
   mqtt.publish(topic.c_str(), payload.c_str(), retain);
 }
 
+// MQTT-Ausgaben direkt aus einem Web-Handler lassen das Gerät unter Last neu starten. Die Relais schalten dort
+// trotzdem sofort (Stopp und Ventil zu dürfen nicht auf loop() warten), nur die Meldung holt loop() nach.
+static bool inWeb = false;
+static uint16_t webPub = 0;  // Bit je Kanal: Zustand melden
+
+// Schaltbefehle während der Update-Prüfung ließen das Gerät neu starten: die Prüfung braucht fast den ganzen
+// Speicher. Ein Befehl bricht sie deshalb ab, updateTick() holt sie nach, wenn 10 s nichts geschaltet wurde.
+static Ticker checkTicker;
+static uint32_t lastWebAt = -10000UL;
+static volatile bool webSeen = false;
+
+static void webCommand() {
+  lastWebAt = millis();
+  webSeen = true;
+}
+static void checkGuard() {  // loop() steht während der Prüfung, daher über einen Ticker
+  if (!webSeen) return;
+  webSeen = false;
+  updAbort();
+}
+
 static void publishSwitch(uint8_t i) {
+  if (inWeb) {
+    webPub |= 1 << i;
+    return;
+  }
   if (!isSwitchLike(i)) return;
   const bool on = relayOn(i);
   pub(String(gBase) + "/" + chId(i) + "/state", on ? "ON" : "OFF");
 }
 
 static void publishCover(uint8_t i) {
+  if (inWeb) {
+    webPub |= 1 << i;
+    return;
+  }
   if (!isRollladen(i)) return;
   const String base = String(gBase) + "/" + rlId(i);
   String st;
@@ -1416,7 +1446,10 @@ static void setupWeb() {
   server.on("/api/relay", HTTP_POST, [](AsyncWebServerRequest *req) {
     int ch = 0, v = 0;
     if (parseIntParam(req, "ch", ch) && parseIntParam(req, "v", v) && ch >= 1 && ch <= NUM_CH && isSwitchLike(ch - 1)) {
+      webCommand();
+      inWeb = true;
       switchCmd(ch - 1, v ? "ON" : "OFF");
+      inWeb = false;
       req->send(200, "application/json", "{\"ok\":true}");
     } else {
       req->send(400, "application/json", "{\"ok\":false}");
@@ -1427,9 +1460,12 @@ static void setupWeb() {
     int ch = 0;
     if (parseIntParam(req, "ch", ch) && req->hasParam("a") && ch >= 1 && ch <= NUM_CH && isRollladen(ch - 1)) {
       const String a = req->getParam("a")->value();
+      webCommand();
+      inWeb = true;
       if (a == "open") coverMove(ch - 1, true);
       else if (a == "close") coverMove(ch - 1, false);
       else if (a == "stop") coverStop(ch - 1, true);
+      inWeb = false;
       req->send(200, "application/json", "{\"ok\":true}");
     } else {
       req->send(400, "application/json", "{\"ok\":false}");
@@ -1477,6 +1513,7 @@ void setup() {
     sumUntil[i] = 0;
   }
   valveTicker.attach_ms(250, valveGuard);
+  checkTicker.attach_ms(20, checkGuard);
   loadPositions();
   // Fünfmal kurz Strom aus und ein: WLAN vergessen, danach öffnet das Gerät sein Setup-Netz.
   // Sektor 2 im sonst ungenutzten Dateisystem-Bereich, davor liegen die Positionen
@@ -1521,6 +1558,15 @@ void loop() {
   savePositions();
   timeTick();
   planTick();
+  if (webPub) {
+    const uint16_t done = webPub;
+    webPub &= ~done;
+    for (uint8_t i = 0; i < NUM_CH; i++) {
+      if (!(done >> i & 1)) continue;
+      publishSwitch(i);
+      publishCover(i);
+    }
+  }
   if (valvePub) {
     const uint16_t done = valvePub;
     valvePub &= ~done;
@@ -1557,7 +1603,7 @@ void loop() {
   // Die Prüfung blockiert loop() einige Sekunden: nicht während einer Fahrt oder eines Summer-Impulses
   bool timed = false;
   for (uint8_t i = 0; i < NUM_CH; i++) timed |= moving[i] || sumUntil[i];
-  if (!timed) updateTick();
+  if (!timed && millis() - lastWebAt > 10000) updateTick();
   if (restartPending && (int32_t)(millis() - restartAt) >= 0) {
     // Laufende Fahrten sauber beenden, damit die erreichte Position erhalten bleibt
     for (uint8_t i = 0; i < NUM_CH; i++)

@@ -55,6 +55,8 @@ Einstellungen mit Konfiguration, Netzwerk, Sicherung, Firmware und System:
 
 **Update-Prüfung vor 0.1.37:** GitHub hat am 26.12.2026 das Zertifikat gewechselt. Ältere Versionen melden beim Prüfen seitdem `http -1`. Dann einmal die neue Firmware-Datei unter *Einstellungen → Firmware* hochladen oder das Update in Home Assistant installieren.
 
+**Neustart unter Last vor 0.1.39:** Viele schnelle Schaltbefehle über Weboberfläche oder HTTP-API und mehrere gleichzeitige Zugriffe während der Update-Prüfung konnten das Modul neu starten. Alle Relais fallen dabei ab. Ab 0.1.39 behoben.
+
 ## Rollläden
 
 Ein Rollladen-Kanal steuert zwei Relais (Auf und Zu). Die Laufzeiten für Auf und Zu legst du pro Kanal in Millisekunden fest, in der Weboberfläche oder in Home Assistant. Während der Fahrt schätzt die Firmware die Position und sendet sie jede Sekunde. Home Assistant zeigt so den Fortschritt, nicht nur Anfang und Ende. Eine bestimmte Position anfahren kann das Modul nicht, es kennt nur Auf, Zu und Stopp.
