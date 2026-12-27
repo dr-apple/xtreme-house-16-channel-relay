@@ -57,6 +57,8 @@ Einstellungen mit Konfiguration, Netzwerk, Sicherung, Firmware und System:
 
 **Neustart unter Last vor 0.1.39:** Viele schnelle Schaltbefehle über Weboberfläche oder HTTP-API und mehrere gleichzeitige Zugriffe während der Update-Prüfung konnten das Modul neu starten. Alle Relais fallen dabei ab. Ab 0.1.39 behoben.
 
+**WLAN nicht wiedergefunden:** Findet das Modul 10 Minuten lang nicht ins WLAN zurück, startet es von selbst neu, aber nur solange kein Ausgang eingeschaltet ist. Ist jemand mit dem Setup-Netz verbunden, wartet es (ab 0.1.40).
+
 ## Rollläden
 
 Ein Rollladen-Kanal steuert zwei Relais (Auf und Zu). Die Laufzeiten für Auf und Zu legst du pro Kanal in Millisekunden fest, in der Weboberfläche oder in Home Assistant. Während der Fahrt schätzt die Firmware die Position und sendet sie jede Sekunde. Home Assistant zeigt so den Fortschritt, nicht nur Anfang und Ende. Eine bestimmte Position anfahren kann das Modul nicht, es kennt nur Auf, Zu und Stopp.
