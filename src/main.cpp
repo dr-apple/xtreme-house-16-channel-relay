@@ -9,6 +9,7 @@
 #include <ESP8266WiFi.h>
 #include <ESP8266WiFiMulti.h>
 #include <ESP8266mDNS.h>
+#include <host_name.h>
 #include <ArduinoOTA.h>
 #include <Updater.h>
 #include <Ticker.h>
@@ -40,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.41"
+#define FW_VERSION "0.1.42"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -1538,16 +1539,14 @@ void setup() {
     WiFi.disconnect();
     WiFi.persistent(false);
   }
-  WiFi.hostname(gBase.c_str());
+  xhHostBegin(gMainName.c_str(), gBase.c_str());
   WiFi.setAutoReconnect(true);
   if (net.ssid1[0]) wifiMulti.addAP(net.ssid1, net.pass1);
   if (net.ssid2[0]) wifiMulti.addAP(net.ssid2, net.pass2);
   mqtt.setServer(net.mqttHost, net.mqttPort);
   mqtt.setBufferSize(1280);
   mqtt.setCallback(onMessage);
-  MDNS.begin(gBase.c_str());
-  ArduinoOTA.setHostname(gBase.c_str());
-  ArduinoOTA.begin();
+  ArduinoOTA.begin(false);  // den Namensdienst startet xhHostTick()
   setupWeb();
 }
 
@@ -1555,7 +1554,7 @@ void loop() {
   xhPowerResetLoop();
   wifiTick();
   xhWifiScanTick(true);  // die Suche von wifiMulti blockiert, läuft hier also nie gleichzeitig
-  MDNS.update();
+  xhHostTick(gMainName.c_str(), gBase.c_str());
   ArduinoOTA.handle();
   mqttConnectIfNeeded();
   mqtt.loop();
