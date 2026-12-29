@@ -51,6 +51,8 @@ Einstellungen mit Konfiguration, Netzwerk, Sicherung, Firmware und System:
 1. Gerät mit Strom versorgen. Ohne WLAN öffnet es nach 30 s das offene Setup-Netz `Relais16-Setup` (ohne Passwort). Es schaltet sich ab, sobald ein WLAN verbunden ist.
 2. Unter `http://relais16.local` (mit eigenem Gerätenamen `http://<gerätename>.local`, z. B. `keller-verteiler.local`; bis 0.1.41 `http://relais16-<name>.local`) oder der IP-Adresse aus deinem Router unter *Einstellungen → Netzwerk* WLAN und MQTT eintragen. *WLAN suchen* zeigt die Netze in der Nähe, antippen übernimmt den Namen (ab 0.1.37).
 
+**Mehrere Module:** Die MQTT-Kennung wird aus dem Gerätenamen gebildet, jedes Modul braucht deshalb einen eigenen Namen. Bis 0.1.42 zählten nur die ersten 16 Zeichen, zwei Module mit gleichem Namensanfang bekamen dieselbe Kennung. Ab 0.1.43 zählt der ganze Name. Vorhandene Geräte behalten nach dem Update ihre Kennung, bis du sie umbenennst. Beim Umbenennen entsteht in Home Assistant ein neues Gerät.
+
 **WLAN zurücksetzen:** Fünfmal kurz hintereinander den Strom aus- und einschalten (jeweils unter 10 s). Nur die WLAN-Daten werden gelöscht, das Setup-Netz öffnet sich sofort (ab 0.1.37).
 
 **Update-Prüfung vor 0.1.37:** GitHub hat am 26.12.2026 das Zertifikat gewechselt. Ältere Versionen melden beim Prüfen seitdem `http -1`. Dann einmal die neue Firmware-Datei unter *Einstellungen → Firmware* hochladen oder das Update in Home Assistant installieren.

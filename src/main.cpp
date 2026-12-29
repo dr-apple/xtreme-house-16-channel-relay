@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.42"
+#define FW_VERSION "0.1.43"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -1055,13 +1055,18 @@ static void applyChannelsJson(JsonArrayConst ch, bool seconds) {
 // ---------------------------------------------------------------- Gerätename / MQTT-Kennung
 struct NameCfg {
   uint32_t magic;
-  char ort[25];     // nicht mehr benutzt, bleibt für die Speicherstruktur
+  char ort[24];     // nicht mehr benutzt, bleibt für die Speicherstruktur
+  uint8_t longId;   // 1 = MQTT-Kennung aus dem ganzen Namen. War früher immer 0 (Ende von ort)
   char gname[25];   // Gerätename des Hauptgeräts
   char groom[25];   // Raum des Hauptgeräts
 };
 static const int NAME_OFF = 980;  // EEPROM bis 2048 Byte erweitert
 static const uint32_t NAME_MAGIC = 0x4E414D31;  // "NAM1"
 static bool renamePending = false;
+// Bis 0.1.42 hatte die Kennung höchstens 16 Zeichen vom Namen. Vorhandene Geräte behalten sie, damit in
+// Home Assistant nichts neu entsteht. Erst ein neuer Name bekommt die volle Länge
+static bool gLongId = false;
+static const size_t SLUG_OLD = 16, SLUG_MAX = 48;
 
 static String cleanName(const String &in) {
   String o;
@@ -1075,10 +1080,10 @@ static String cleanName(const String &in) {
 }
 
 // "Küche Ost" -> "kueche-ost", nur Kleinbuchstaben, Ziffern und Bindestrich
-static String slugName(const String &in) {
+static String slugName(const String &in, size_t maxLen) {
   String s;
   bool dash = false;
-  for (size_t i = 0; i < in.length() && s.length() < 16; i++) {
+  for (size_t i = 0; i < in.length() && s.length() < maxLen; i++) {
     const uint8_t c = in[i];
     if (c == 0xC3 && i + 1 < in.length()) {  // UTF-8 Umlaute
       const uint8_t d = in[++i];
@@ -1100,7 +1105,7 @@ static String slugName(const String &in) {
 }
 
 static String baseFor(const String &name) {
-  const String slug = slugName(name);
+  const String slug = slugName(name, gLongId ? SLUG_MAX : SLUG_OLD);
   return slug.length() ? String(BASE_DEFAULT) + "-" + slug : String(BASE_DEFAULT);
 }
 
@@ -1114,6 +1119,7 @@ static String eepStr(const char *src, size_t n) {
 static void loadName() {
   NameCfg n;
   EEPROM.get(NAME_OFF, n);
+  gLongId = n.magic == NAME_MAGIC && n.longId == 1;
   if (n.magic == NAME_MAGIC) {
     gMainName = eepStr(n.gname, sizeof(n.gname));
     gMainRoom = eepStr(n.groom, sizeof(n.groom));
@@ -1128,6 +1134,7 @@ static void saveName(const String &mname, const String &mroom) {
   NameCfg n;
   memset(&n, 0, sizeof(n));
   n.magic = NAME_MAGIC;
+  n.longId = gLongId ? 1 : 0;
   copyStr(n.gname, sizeof(n.gname), mname);
   copyStr(n.groom, sizeof(n.groom), mroom);
   EEPROM.put(NAME_OFF, n);
@@ -1150,6 +1157,14 @@ static void clearDiscovery(const String &base) {
     clearTopic("homeassistant/number/" + base + "_" + rid + "_laufzeit_zu/config");
   }
   clearTopic("homeassistant/update/" + base + "_fw/config");
+  clearTopic(xhIpDiscoveryTopic(base));
+  clearTopic(xhRebootDiscoveryTopic(base));
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    for (const char *t : {"/state", "/max/state"}) clearTopic(base + "/" + chId(i) + t);
+    for (const char *t : {"/state", "/laufzeit/state", "/laufzeit_zu/state"}) clearTopic(base + "/" + rlId(i) + t);
+  }
+  clearTopic(base + "/fw/state");
+  clearTopic(base + "/availability");
   clearTopic("homeassistant/switch/" + base + "_plan/config");
   clearTopic("homeassistant/sensor/" + base + "_plan_next/config");
   for (const char *t : {"/plan/info", "/plan/state", "/plan_on/state", "/plan_next/state"}) clearTopic(base + t);
@@ -1240,6 +1255,7 @@ static void applyConfig(AsyncWebServerRequest *req) {
     const String nm = d["name"].is<const char *>() ? cleanName(String(d["name"].as<const char *>())) : gMainName;
     const String rm = d["groom"].is<const char *>() ? cleanName(String(d["groom"].as<const char *>())) : gMainRoom;
     if (nm != gMainName || rm != gMainRoom) {
+      if (slugName(nm, SLUG_MAX) != slugName(gMainName, SLUG_MAX)) gLongId = true;
       const bool slugChanged = baseFor(nm) != gBase;  // nur dann neue MQTT-Kennung
       gMainName = nm;
       gMainRoom = rm;
@@ -1586,7 +1602,10 @@ void loop() {
   }
   if (renamePending) {
     renamePending = false;
-    if (mqtt.connected()) clearDiscovery(gBase);  // solange der alte Name gilt
+    if (mqtt.connected()) {
+      clearDiscovery(gBase);  // solange der alte Name gilt
+      mqtt.disconnect();      // sauber abmelden, sonst meldet der Broker die alte Kennung als "offline"
+    }
     saveName(gMainName, gMainRoom);
     gBase = baseFor(gMainName);
     scheduleRestart();
