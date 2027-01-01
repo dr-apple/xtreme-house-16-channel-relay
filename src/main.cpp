@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.45"
+#define FW_VERSION "0.1.46"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -548,7 +548,6 @@ static void clearTopic(const String &t) { mqtt.publish(t.c_str(), "", true); }
 static void publishDiscovery(uint8_t i) {
   const String id = chId(i);
   const String rid = rlId(i);
-  const String name = String(cfg.ch[i].name);
   const char *comp = compType(cfg.ch[i].gewerk);
   const String uid = String(gBase) + "_" + id;
 
@@ -559,7 +558,8 @@ static void publishDiscovery(uint8_t i) {
       clearTopic("homeassistant/" + String(t) + "/" + uid + "/config");
   }
   if (isSwitchLike(i)) {
-    String p = "{\"name\":\"" + name + "\",\"unique_id\":\"" + uid + "\",\"command_topic\":\"" + gBase + "/" + id +
+    // name null: die Entität heißt wie ihr Gerät, sonst steht der Name in Home Assistant doppelt da
+    String p = "{\"name\":null,\"unique_id\":\"" + uid + "\",\"command_topic\":\"" + gBase + "/" + id +
                "/set\",\"state_topic\":\"" + gBase + "/" + id + "/state\",\"icon\":\"" + GEWERKE[cfg.ch[i].gewerk].icon + "\",";
     if (String(comp) == "valve")
       p += "\"payload_open\":\"ON\",\"payload_close\":\"OFF\",\"state_open\":\"ON\",\"state_closed\":\"OFF\",";
@@ -578,7 +578,7 @@ static void publishDiscovery(uint8_t i) {
   // Rollladen: Cover
   const String covTopic = "homeassistant/cover/" + String(gBase) + "_" + rid + "/config";
   if (isRollladen(i)) {
-    String p = "{\"name\":\"" + name + "\",\"unique_id\":\"" + String(gBase) + "_" + rid + "\",\"command_topic\":\"" + gBase + "/" + rid +
+    String p = "{\"name\":null,\"unique_id\":\"" + String(gBase) + "_" + rid + "\",\"command_topic\":\"" + gBase + "/" + rid +
                "/set\",\"state_topic\":\"" + gBase + "/" + rid + "/state\",\"position_topic\":\"" + gBase + "/" + rid +
                "/position\",\"payload_open\":\"OPEN\",\"payload_close\":\"CLOSE\",\"payload_stop\":\"STOP\",\"icon\":\"" +
                GEWERKE[cfg.ch[i].gewerk].icon + "\"";
@@ -593,7 +593,7 @@ static void publishDiscovery(uint8_t i) {
   const String lzAuf = "homeassistant/number/" + String(gBase) + "_" + rid + "_laufzeit/config";
   const String lzZu = "homeassistant/number/" + String(gBase) + "_" + rid + "_laufzeit_zu/config";
   if (hasLaufzeit(i)) {
-    String label = name + (isTimed(i) ? " Laufzeit" : " Laufzeit Auf");
+    const String label = isTimed(i) ? "Laufzeit" : "Laufzeit Auf";
     pub(lzAuf, "{\"name\":\"" + label + "\",\"unique_id\":\"" + String(gBase) + "_" + rid + "_laufzeit\",\"command_topic\":\"" +
                    gBase + "/" + rid + "/laufzeit/set\",\"state_topic\":\"" + gBase + "/" + rid +
                    "/laufzeit/state\",\"min\":100,\"max\":3600000,\"step\":1,\"unit_of_measurement\":\"ms\",\"mode\":\"box\",\"entity_category\":\"config\"," +
@@ -603,14 +603,14 @@ static void publishDiscovery(uint8_t i) {
   }
   const String vt = "homeassistant/number/" + uid + "_max/config";
   if (isValve(i)) {
-    pub(vt, "{\"name\":\"" + name + " Maximale Öffnungszeit\",\"unique_id\":\"" + uid + "_max\",\"icon\":\"mdi:timer-lock-outline\",\"command_topic\":\"" +
+    pub(vt, "{\"name\":\"Maximale Öffnungszeit\",\"unique_id\":\"" + uid + "_max\",\"icon\":\"mdi:timer-lock-outline\",\"command_topic\":\"" +
                 gBase + "/" + id + "/max/set\",\"state_topic\":\"" + gBase + "/" + id + "/max/state\",\"min\":1,\"max\":" + VENT_MAX_MIN +
                 ",\"step\":1,\"unit_of_measurement\":\"min\",\"mode\":\"box\",\"entity_category\":\"config\"," + devJson(i, id) + "}");
   } else {
     clearTopic(vt);
   }
   if (isRollladen(i)) {
-    pub(lzZu, "{\"name\":\"" + name + " Laufzeit Zu\",\"unique_id\":\"" + String(gBase) + "_" + rid +
+    pub(lzZu, "{\"name\":\"Laufzeit Zu\",\"unique_id\":\"" + String(gBase) + "_" + rid +
                   "_laufzeit_zu\",\"command_topic\":\"" + gBase + "/" + rid + "/laufzeit_zu/set\",\"state_topic\":\"" + gBase +
                   "/" + rid + "/laufzeit_zu/state\",\"min\":100,\"max\":3600000,\"step\":1,\"unit_of_measurement\":\"ms\",\"mode\":\"box\",\"entity_category\":\"config\"," +
                   devJson(i, rid) + "}");
