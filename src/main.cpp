@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.44"
+#define FW_VERSION "0.1.45"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -61,7 +61,8 @@ static String displayName(const String &name) {
   return name;
 }
 static const uint8_t NUM_CH = 16;
-static const uint8_t MCP_ADDR = 0x20;
+static uint8_t mcpAddr = 0x20;  // per Brücken am Modul 0x20 bis 0x27, s. mcpFind
+static bool mcpFound = false;
 static const uint32_t CFG_MAGIC = 0x52454C34;  // "REL4" - Kanalkonfig (Layout unverändert)
 static const uint32_t NET_MAGIC = 0x4E455431;  // "NET1" - WLAN/MQTT
 static const int NET_OFF = 320;                // Offset nach der Kanalkonfig
@@ -192,14 +193,28 @@ static uint32_t restartAt = 0;
 static uint8_t olat[2] = {0, 0};
 
 static void mcpWrite(uint8_t reg, uint8_t v) {
-  Wire.beginTransmission(MCP_ADDR);
+  Wire.beginTransmission(mcpAddr);
   Wire.write(reg);
   Wire.write(v);
   Wire.endTransmission();
 }
 
+// Adresse des Relais-Bausteins suchen. Direkt nach dem Einschalten antwortet er manchmal noch nicht
+static void mcpFind() {
+  for (uint8_t n = 0; n < 5 && !mcpFound; n++) {
+    if (n) delay(50);
+    for (uint8_t a = 0x20; a <= 0x27 && !mcpFound; a++) {
+      Wire.beginTransmission(a);
+      if (Wire.endTransmission() != 0) continue;
+      mcpAddr = a;
+      mcpFound = true;
+    }
+  }
+}
+
 static void mcpInit() {
   Wire.begin(4, 5);  // SDA GPIO4, SCL GPIO5
+  mcpFind();
   olat[0] = olat[1] = 0;
   mcpWrite(0x14, 0);  // OLATA: alle aus, bevor die Pins Ausgang werden
   mcpWrite(0x15, 0);  // OLATB
@@ -968,6 +983,7 @@ static void sendState(AsyncWebServerRequest *req) {
   sys["ap"] = apOn;
   sys["mqtt"] = mqtt.connected();
   sys["reset"] = ESP.getResetReason();
+  sys["i2c"] = mcpFound ? mcpAddr : 0;  // 0 = Relais-Baustein nicht gefunden
   JsonArray ch = d.createNestedArray("ch");
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
