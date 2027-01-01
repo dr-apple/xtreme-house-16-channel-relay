@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.43"
+#define FW_VERSION "0.1.44"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -65,6 +65,7 @@ static const uint8_t MCP_ADDR = 0x20;
 static const uint32_t CFG_MAGIC = 0x52454C34;  // "REL4" - Kanalkonfig (Layout unverändert)
 static const uint32_t NET_MAGIC = 0x4E455431;  // "NET1" - WLAN/MQTT
 static const int NET_OFF = 320;                // Offset nach der Kanalkonfig
+static const int IR_NET_OFF = 200;             // dort liegt das WLAN der IR Bridge, s. loadConfig
 static const uint32_t AP_AFTER_MS = 30000;     // ohne WLAN nach 30 s Setup-Netz öffnen
 static const char *AP_SSID = "Relais16-Setup";
 
@@ -803,7 +804,20 @@ static void loadLz() {
 static void loadConfig() {
   EEPROM.get(0, cfg);
   if (cfg.magic != CFG_MAGIC) loadDefaults();
-  for (uint8_t i = 0; i < NUM_CH; i++) cfg.ch[i].name[12] = 0;
+  // Lief vorher eine andere Firmware, kann ein Teil der Kanäle überschrieben sein: Die IR Bridge legt ihr WLAN ab
+  // Byte 200 ab, mitten in den Kanälen. Dann stimmt keiner mehr sicher, und ein Relais darf nicht von Resten schalten
+  uint32_t foreign;
+  EEPROM.get(IR_NET_OFF, foreign);
+  if (foreign == NET_MAGIC) loadDefaults();
+  // Ein unbekannter Typ oder ein unbekanntes Gewerk führte beim Anmelden in Home Assistant zum Absturz
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    ChCfg &c = cfg.ch[i];
+    c.name[12] = 0;
+    if (c.type <= TYPE_ROLLLADEN && c.gewerk < NUM_GEW) continue;
+    memset(&c, 0, sizeof(c));
+    snprintf(c.name, sizeof(c.name), "Kanal %u", i + 1);
+    c.laufzeit = c.laufzeit_zu = 5;
+  }
   loadLz();
   EEPROM.get(PLAN_OFF, plan);
   xhPlanCheck(plan, NUM_CH);
