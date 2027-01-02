@@ -53,7 +53,7 @@ Einstellungen mit Konfiguration, Netzwerk, Sicherung, Firmware und System:
 
 **Mehrere Module:** Die MQTT-Kennung wird aus dem Gerätenamen gebildet, jedes Modul braucht deshalb einen eigenen Namen. Bis 0.1.42 zählten nur die ersten 16 Zeichen, zwei Module mit gleichem Namensanfang bekamen dieselbe Kennung. Ab 0.1.43 zählt der ganze Name. Vorhandene Geräte behalten nach dem Update ihre Kennung, bis du sie umbenennst. Beim Umbenennen entsteht in Home Assistant ein neues Gerät.
 
-**Adresse des Relais-Bausteins:** Das Modul sucht den MCP23017 beim Start selbst auf den Adressen `0x20` bis `0x27` und nimmt den ersten, der antwortet (ab 0.1.45, vorher nur `0x20`). `GET /api/state` zeigt die Adresse unter `sys.i2c` als Dezimalzahl, `0` heißt: keiner gefunden, dann schaltet kein Relais.
+**Adresse des Relais-Bausteins:** Das Modul sucht den MCP23017 beim Start selbst auf den Adressen `0x20` bis `0x27` und nimmt den ersten, der antwortet (ab 0.1.45, vorher nur `0x20`). Üblich ist SDA an GPIO4 und SCL an GPIO5. Sind die beiden Leitungen an deinem Modul vertauscht, erkennt es das ab 0.1.48 selbst (`sys.i2cSwap` ist dann `true`). `GET /api/state` zeigt die Adresse unter `sys.i2c` als Dezimalzahl, `0` heißt: keiner gefunden, dann schaltet kein Relais.
 
 **Umstieg von Tasmota per WLAN:** Auf einem D1 mini ist neben dem normalen Tasmota meist zu wenig Platz. Erst die Tasmota-Einstellungen sichern, dann `tasmota-minimal.bin.gz` aufspielen und danach die mit gzip gepackte Firmware (`gzip -9 relais16-x.y.z.bin`) hochladen. Alle Ausgänge sind danach aus und die Einstellungen leer, das Setup-Netz öffnet sich. Geprüft mit Tasmota 14.2.0 und 4 MB Flash. Geht dabei etwas schief, hilft nur noch USB.
 

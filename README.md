@@ -53,7 +53,7 @@ Settings with configuration, network, backup, firmware and system:
 
 **Several modules:** the MQTT ID is built from the device name, so every module needs its own name. Up to 0.1.42 only the first 16 characters counted, so two modules whose names started the same got the same ID. From 0.1.43 the whole name counts. Existing devices keep their ID after the update until you rename them. Renaming creates a new device in Home Assistant.
 
-**Relay chip address:** at startup the module looks for the MCP23017 on the addresses `0x20` to `0x27` and uses the first one that answers (from 0.1.45, before that only `0x20`). `GET /api/state` shows the address under `sys.i2c` as a decimal number, `0` means none was found and no relay will switch.
+**Relay chip address:** at startup the module looks for the MCP23017 on the addresses `0x20` to `0x27` and uses the first one that answers (from 0.1.45, before that only `0x20`). Usually SDA is on GPIO4 and SCL on GPIO5. If the two lines are swapped on your module, it detects that by itself from 0.1.48 (`sys.i2cSwap` is then `true`). `GET /api/state` shows the address under `sys.i2c` as a decimal number, `0` means none was found and no relay will switch.
 
 **Coming from Tasmota over Wi-Fi:** on a D1 mini there is usually not enough room next to the regular Tasmota. Back up the Tasmota settings first, install `tasmota-minimal.bin.gz`, then upload the firmware packed with gzip (`gzip -9 relais16-x.y.z.bin`). Afterwards all outputs are off, the settings are empty and the setup network opens. Checked with Tasmota 14.2.0 and 4 MB flash. If something goes wrong, only USB helps.
 

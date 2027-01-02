@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.47"
+#define FW_VERSION "0.1.48"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -63,6 +63,7 @@ static String displayName(const String &name) {
 static const uint8_t NUM_CH = 16;
 static uint8_t mcpAddr = 0x20;  // per Brücken am Modul 0x20 bis 0x27, s. mcpFind
 static bool mcpFound = false;
+static bool mcpSwap = false;    // SDA und SCL am Modul vertauscht, s. mcpFind
 static const uint32_t CFG_MAGIC = 0x52454C34;  // "REL4" - Kanalkonfig (Layout unverändert)
 static const uint32_t NET_MAGIC = 0x4E455431;  // "NET1" - WLAN/MQTT
 static const int NET_OFF = 320;                // Offset nach der Kanalkonfig
@@ -204,17 +205,25 @@ static void mcpWrite(uint8_t reg, uint8_t v) {
 static void mcpFind() {
   for (uint8_t n = 0; n < 5 && !mcpFound; n++) {
     if (n) delay(50);
-    for (uint8_t a = 0x20; a <= 0x27 && !mcpFound; a++) {
-      Wire.beginTransmission(a);
-      if (Wire.endTransmission() != 0) continue;
-      mcpAddr = a;
-      mcpFound = true;
+    // Üblich ist SDA an GPIO4 und SCL an GPIO5, es gibt aber auch Module mit vertauschten Leitungen
+    for (uint8_t w = 0; w < 2 && !mcpFound; w++) {
+#ifdef I2C_TEST_SWAP
+      mcpSwap = !w;  // Testbuild: mit der falschen Anordnung anfangen
+#else
+      mcpSwap = w;
+#endif
+      Wire.begin(mcpSwap ? 5 : 4, mcpSwap ? 4 : 5);  // SDA, SCL
+      for (uint8_t a = 0x20; a <= 0x27 && !mcpFound; a++) {
+        Wire.beginTransmission(a);
+        if (Wire.endTransmission() != 0) continue;
+        mcpAddr = a;
+        mcpFound = true;
+      }
     }
   }
 }
 
 static void mcpInit() {
-  Wire.begin(4, 5);  // SDA GPIO4, SCL GPIO5
   mcpFind();
   olat[0] = olat[1] = 0;
   mcpWrite(0x14, 0);  // OLATA: alle aus, bevor die Pins Ausgang werden
@@ -997,6 +1006,7 @@ static void sendState(AsyncWebServerRequest *req) {
   sys["mqtt"] = mqtt.connected();
   sys["reset"] = ESP.getResetReason();
   sys["i2c"] = mcpFound ? mcpAddr : 0;  // 0 = Relais-Baustein nicht gefunden
+  sys["i2cSwap"] = mcpFound && mcpSwap;
   JsonArray ch = d.createNestedArray("ch");
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
