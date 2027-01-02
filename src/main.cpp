@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.46"
+#define FW_VERSION "0.1.47"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -124,12 +124,13 @@ struct NetCfg {
 };
 static NetCfg net;
 
-struct RoomCfg {
-  uint32_t magic;
-  char room[NUM_CH][17];  // Raum pro Kanal (= Gerät), für Home Assistant (suggested_area)
-};
+// Raum pro Kanal (= Gerät), für Home Assistant (suggested_area)
+struct RoomCfgOld { uint32_t magic; char room[NUM_CH][17]; };  // bis 0.1.46, höchstens 16 Byte
+struct RoomCfg { uint32_t magic; char room[NUM_CH][33]; };     // 24 Zeichen, Umlaute brauchen je 2 Byte
 static RoomCfg dev;
-static const int DEV_OFF = 700;
+static const int DEV_OFF = 700;    // alter Platz, wird weiter mitgeschrieben
+static const int ROOM_OFF = 1400;  // neuer Platz hinter den Ventilzeiten
+static const uint32_t ROOM_MAGIC = 0x524F4D31;  // "ROM1"
 static const uint32_t DEV_MAGIC = 0x44455632;  // "DEV2"
 
 // Laufzeiten in Millisekunden je Kanal (Auf bzw. Impuls/Abschaltzeit, Zu). Eigener EEPROM-Bereich.
@@ -166,7 +167,7 @@ struct VentCfg {
   uint16_t min[NUM_CH];  // Minuten
 };
 static VentCfg vent;
-static_assert(LZ_OFF + sizeof(LzCfg) <= PLAN_OFF && PLAN_OFF + sizeof(XhPlan) <= VENT_OFF && VENT_OFF + sizeof(VentCfg) <= 2048, "EEPROM-Aufteilung");
+static_assert(LZ_OFF + sizeof(LzCfg) <= PLAN_OFF && PLAN_OFF + sizeof(XhPlan) <= VENT_OFF && VENT_OFF + sizeof(VentCfg) <= ROOM_OFF && ROOM_OFF + sizeof(RoomCfg) <= 2048, "EEPROM-Aufteilung");
 static XhPlan plan, planNew;
 static bool planNewPending = false, dirtyPlan = false;
 static XhPlanClock planClock;
@@ -880,17 +881,29 @@ static void loadNet() {
 }
 
 static void loadDev() {
-  EEPROM.get(DEV_OFF, dev);
-  if (dev.magic != DEV_MAGIC) {
+  EEPROM.get(ROOM_OFF, dev);
+  if (dev.magic != ROOM_MAGIC) {
+    // Erste Umstellung: Räume vom alten Platz übernehmen
     memset(&dev, 0, sizeof(dev));
-    dev.magic = DEV_MAGIC;
+    dev.magic = ROOM_MAGIC;
+    RoomCfgOld old;
+    EEPROM.get(DEV_OFF, old);
+    if (old.magic == DEV_MAGIC)
+      for (uint8_t i = 0; i < NUM_CH; i++) {
+        old.room[i][16] = 0;
+        copyStr(dev.room[i], sizeof(dev.room[i]), String(old.room[i]));
+      }
   }
-  for (uint8_t i = 0; i < NUM_CH; i++) dev.room[i][16] = 0;
+  for (uint8_t i = 0; i < NUM_CH; i++) dev.room[i][32] = 0;
 }
 
 static void saveDev() {
-  dev.magic = DEV_MAGIC;
-  EEPROM.put(DEV_OFF, dev);
+  dev.magic = ROOM_MAGIC;
+  EEPROM.put(ROOM_OFF, dev);
+  RoomCfgOld old;  // gekürzt für ältere Versionen
+  old.magic = DEV_MAGIC;
+  for (uint8_t i = 0; i < NUM_CH; i++) copyStr(old.room[i], sizeof(old.room[i]), String(dev.room[i]));
+  EEPROM.put(DEV_OFF, old);
   EEPROM.commit();
 }
 
@@ -1100,11 +1113,15 @@ static const size_t SLUG_OLD = 16, SLUG_MAX = 48;
 
 static String cleanName(const String &in) {
   String o;
-  for (size_t i = 0; i < in.length() && o.length() < 24; i++) {
+  for (size_t i = 0; i < in.length() && o.length() < 64; i++) {
     const char c = in[i];
     if (c == '"' || c == '\\' || (uint8_t)c < 32) continue;
     o += c;
   }
+  char cut[25];  // höchstens 24 Byte, kürzt ohne halbe Umlaute
+  o.trim();
+  copyStr(cut, sizeof(cut), o);
+  o = cut;
   o.trim();
   return o;
 }

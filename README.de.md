@@ -22,7 +22,7 @@ Die Kanäle sind Schaltkanäle für Licht, Ventilator, Sirene, Summer, Pumpe und
 - Rollläden mit Live-Position: Während der Fahrt wird die Position jede Sekunde gemeldet, Home Assistant zeigt den Verlauf
 - [Zeitschaltuhr](#zeitschaltuhr) mit 16 Schaltzeiten, läuft im Gerät ohne Home Assistant (ab 0.1.38)
 - [Ventile](#ventile) schließen nach einer festen Höchstzeit von selbst (ab 0.1.38)
-- MQTT-Discovery für Home Assistant, der Raum wird als Bereich übergeben
+- MQTT-Discovery für Home Assistant, der Raum wird als Bereich übergeben. Raumnamen dürfen 24 Zeichen lang sein (ab 0.1.47, vorher 16)
 - Weboberfläche auf Deutsch und Englisch, hell und dunkel
 - Export und Import der Konfiguration, Zugangsdaten optional verschlüsselt
 - Update-Prüfung gegen die GitHub-Releases oder Upload einer Firmware-Datei

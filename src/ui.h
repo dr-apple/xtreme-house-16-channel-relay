@@ -228,7 +228,7 @@ function drawKonfig(){
         GW.map(function(g,k){return '<option value="'+k+'"'+(k===c.g?' selected':'')+'>'+esc(gname(k))+'</option>';}).join("")+'</select></div>'+
         '<div><label for="rs'+i+'">'+t("raum")+'</label><select id="rs'+i+'" data-cfg="rsel" data-i="'+i+'">'+
         roomOpts(c.r,c.own)+'</select>'+
-        '<input id="r'+i+'" maxlength="16" placeholder="'+esc(t("raumEigenPh"))+'" value="'+esc(c.r)+'" data-cfg="r" data-i="'+i+'" style="margin-top:8px'+(c.own||!isRoomPreset(c.r)?'':';display:none')+'"></div>';
+        '<input id="r'+i+'" maxlength="24" placeholder="'+esc(t("raumEigenPh"))+'" value="'+esc(c.r)+'" data-cfg="r" data-i="'+i+'" style="margin-top:8px'+(c.own||!isRoomPreset(c.r)?'':';display:none')+'"></div>';
       if(showLz){
         if(d.roll[i]){
           html+='<div><label>'+t("laufzeitAuf")+'</label><input type="number" min="100" max="3600000" value="'+c.lz+'" data-cfg="lz" data-i="'+i+'"></div>'+
@@ -271,7 +271,7 @@ document.addEventListener("change",function(e){
   else if(k==="lz")cfgDraft[i].lz=Math.min(3600000,Math.max(100,+el.value||100));
   else if(k==="lzz")cfgDraft[i].lzz=Math.min(3600000,Math.max(100,+el.value||100));
   else if(k==="vm")cfgDraft[i].vm=Math.min(1440,Math.max(1,Math.round(+el.value)||1));
-  else if(k==="r")cfgDraft[i].r=el.value.slice(0,16);
+  else if(k==="r")cfgDraft[i].r=el.value.slice(0,24);
   else if(k==="rsel"){
     if(el.value==="__own"){cfgDraft[i].r="";cfgDraft[i].own=true;drawKonfig();setTimeout(function(){var f=$("r"+i);if(f)f.focus();},0);}
     else{cfgDraft[i].r=el.value;cfgDraft[i].own=false;drawKonfig();}

@@ -22,7 +22,7 @@ The channels are switch channels for lights, fans, sirens, buzzers, pumps and th
 - Shutters with live position: the position is reported every second while moving, so Home Assistant shows the progress
 - [Timer](#timer) with 16 switching times, runs in the device without Home Assistant (from 0.1.38)
 - [Valves](#valves) close by themselves after a fixed maximum time (from 0.1.38)
-- MQTT discovery for Home Assistant, the room is passed as area
+- MQTT discovery for Home Assistant, the room is passed as area. Room names can have 24 characters (from 0.1.47, 16 before)
 - Web interface in German and English, light and dark theme
 - Export and import of the configuration, credentials optionally encrypted
 - Update check against the GitHub releases or upload of a firmware file
