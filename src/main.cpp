@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.49"
+#define FW_VERSION "0.1.50"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -796,14 +796,15 @@ static void onMessage(char *topic, byte *payload, unsigned int len) {
   } else if (kind == "ch" && rest.endsWith("/set")) {
     if (isSwitchLike(i)) switchCmd(i, p);
   } else if (kind == "rl") {
-    if (rest.endsWith("/set") && isRollladen(i)) {
+    const String cmd = rest.substring(4);  // genau vergleichen: auch die Laufzeit-Befehle enden auf "/set"
+    if (cmd == "/set" && isRollladen(i)) {
       if (p == "OPEN") coverMove(i, true);
       else if (p == "CLOSE") coverMove(i, false);
       else if (p == "STOP") coverStop(i, true);
-    } else if (rest.endsWith("/laufzeit/set") && hasLaufzeit(i)) {
-      setLaufzeit(i, true, p);
-    } else if (rest.endsWith("/laufzeit_zu/set") && isRollladen(i)) {
-      setLaufzeit(i, false, p);
+    } else if (cmd == "/laufzeit/set" && hasLaufzeit(i)) {
+      if (p.toInt() > 0) setLaufzeit(i, true, p);
+    } else if (cmd == "/laufzeit_zu/set" && isRollladen(i)) {
+      if (p.toInt() > 0) setLaufzeit(i, false, p);
     }
   }
 }

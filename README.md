@@ -104,8 +104,8 @@ The cut-off does not help against a stuck relay or valve. For water, use a norma
 | `<device>/<shutter>/state` | `open`, `opening`, `closed`, `closing` or `stopped` (`<shutter>` e.g. `rl01`, number of the open channel) |
 | `<device>/<shutter>/set` | `OPEN`, `CLOSE` or `STOP` |
 | `<device>/<shutter>/position` | Position in % (every second while moving) |
-| `<device>/<shutter>/laufzeit/state`, `…/laufzeit/set` | Read and set the open run time in ms |
-| `<device>/<shutter>/laufzeit_zu/state`, `…/laufzeit_zu/set` | Read and set the close run time in ms |
+| `<device>/<shutter>/laufzeit/state`, `…/laufzeit/set` | Read and set the open run time in ms (setting from 0.1.50) |
+| `<device>/<shutter>/laufzeit_zu/state`, `…/laufzeit_zu/set` | Read and set the close run time in ms (setting from 0.1.50) |
 | `<device>/<channel>/max/state`, `…/max/set` | Maximum opening time of a valve in minutes (from 0.1.38) |
 | `<device>/plan/state`, `…/plan/set`, `…/plan/info` | Read and set the schedule as JSON, channels that can be scheduled (from 0.1.38) |
 | `<device>/plan_on/state`, `…/plan_on/set` | Timer `ON` or `OFF` |

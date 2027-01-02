@@ -104,8 +104,8 @@ Gegen ein klemmendes Relais oder Ventil hilft die Abschaltung nicht. Nimm für W
 | `<gerät>/<rollladen>/state` | `open`, `opening`, `closed`, `closing` oder `stopped` (`<rollladen>` z. B. `rl01`, Nummer des Auf-Kanals) |
 | `<gerät>/<rollladen>/set` | `OPEN`, `CLOSE` oder `STOP` |
 | `<gerät>/<rollladen>/position` | Position in % (während der Fahrt jede Sekunde) |
-| `<gerät>/<rollladen>/laufzeit/state`, `…/laufzeit/set` | Laufzeit Auf in ms lesen und setzen |
-| `<gerät>/<rollladen>/laufzeit_zu/state`, `…/laufzeit_zu/set` | Laufzeit Zu in ms lesen und setzen |
+| `<gerät>/<rollladen>/laufzeit/state`, `…/laufzeit/set` | Laufzeit Auf in ms lesen und setzen (Setzen ab 0.1.50) |
+| `<gerät>/<rollladen>/laufzeit_zu/state`, `…/laufzeit_zu/set` | Laufzeit Zu in ms lesen und setzen (Setzen ab 0.1.50) |
 | `<gerät>/<kanal>/max/state`, `…/max/set` | Maximale Öffnungszeit eines Ventils in Minuten (ab 0.1.38) |
 | `<gerät>/plan/state`, `…/plan/set`, `…/plan/info` | Zeitplan als JSON lesen und setzen, planbare Kanäle (ab 0.1.38) |
 | `<gerät>/plan_on/state`, `…/plan_on/set` | Zeitschaltuhr `ON` oder `OFF` |
