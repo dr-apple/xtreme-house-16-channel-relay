@@ -223,7 +223,7 @@ function drawKonfig(){
       [0,1,2].forEach(function(k){html+='<button type="button" data-cfg="t" data-i="'+i+'" data-val="'+k+'" class="'+(c.t===k?"on":"")+'">'+esc(typeNames[k])+'</button>';});
       html+='</div>';
       html+='<div class="grid'+(showLz?'':' one')+'">'+
-        '<div><label for="n'+i+'">'+t("name")+'</label><input id="n'+i+'" maxlength="12" value="'+esc(c.n)+'" data-cfg="n" data-i="'+i+'"></div>'+
+        '<div><label for="n'+i+'">'+t("name")+'</label><input id="n'+i+'" maxlength="24" value="'+esc(c.n)+'" data-cfg="n" data-i="'+i+'"></div>'+
         '<div><label for="g'+i+'">'+t("gewerk")+'</label><select id="g'+i+'" data-cfg="g" data-i="'+i+'">'+
         GW.map(function(g,k){return '<option value="'+k+'"'+(k===c.g?' selected':'')+'>'+esc(gname(k))+'</option>';}).join("")+'</select></div>'+
         '<div><label for="rs'+i+'">'+t("raum")+'</label><select id="rs'+i+'" data-cfg="rsel" data-i="'+i+'">'+
@@ -266,7 +266,7 @@ document.addEventListener("change",function(e){
   }
   if(!el.dataset||!el.dataset.cfg||!cfgDraft)return;
   var i=+el.dataset.i,k=el.dataset.cfg;
-  if(k==="n")cfgDraft[i].n=el.value.slice(0,12);
+  if(k==="n")cfgDraft[i].n=el.value.slice(0,24);
   else if(k==="g"){cfgDraft[i].g=+el.value;drawKonfig();}
   else if(k==="lz")cfgDraft[i].lz=Math.min(3600000,Math.max(100,+el.value||100));
   else if(k==="lzz")cfgDraft[i].lzz=Math.min(3600000,Math.max(100,+el.value||100));

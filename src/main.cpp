@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "relais16"
-#define FW_VERSION "0.1.48"
+#define FW_VERSION "0.1.49"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-relay"
 #define FW_USER_AGENT "relais16-firmware"
 #include <github_update.h>
@@ -100,7 +100,7 @@ static const uint8_t G_SUMMER = 13;
 static const uint8_t G_ZEIT = 16;  // Zeitschalter: schaltet nach der Laufzeit selbst ab
 
 struct ChCfg {
-  char name[13];
+  char name[13];        // auf 12 Byte gekürzt, für ältere Versionen. Es gilt longName
   uint8_t gewerk;
   uint8_t type;
   uint8_t laufzeit;     // veraltet (Sekunden), nur für die Übernahme nach LzCfg
@@ -133,6 +133,13 @@ static const int DEV_OFF = 700;    // alter Platz, wird weiter mitgeschrieben
 static const int ROOM_OFF = 1400;  // neuer Platz hinter den Ventilzeiten
 static const uint32_t ROOM_MAGIC = 0x524F4D31;  // "ROM1"
 static const uint32_t DEV_MAGIC = 0x44455632;  // "DEV2"
+
+// Kanalnamen in voller Länge, eigener Bereich hinter den Räumen
+struct ChNameCfg { uint32_t magic; char name[NUM_CH][33]; };  // 24 Zeichen, Umlaute brauchen je 2 Byte
+static ChNameCfg longName;
+static const int CHNAME_OFF = 2048;
+static const int EEPROM_SIZE = CHNAME_OFF + sizeof(ChNameCfg);
+static const uint32_t CHNAME_MAGIC = 0x434E4D31;  // "CNM1"
 
 // Laufzeiten in Millisekunden je Kanal (Auf bzw. Impuls/Abschaltzeit, Zu). Eigener EEPROM-Bereich.
 static const int LZ_OFF = 1100;
@@ -168,7 +175,7 @@ struct VentCfg {
   uint16_t min[NUM_CH];  // Minuten
 };
 static VentCfg vent;
-static_assert(LZ_OFF + sizeof(LzCfg) <= PLAN_OFF && PLAN_OFF + sizeof(XhPlan) <= VENT_OFF && VENT_OFF + sizeof(VentCfg) <= ROOM_OFF && ROOM_OFF + sizeof(RoomCfg) <= 2048, "EEPROM-Aufteilung");
+static_assert(LZ_OFF + sizeof(LzCfg) <= PLAN_OFF && PLAN_OFF + sizeof(XhPlan) <= VENT_OFF && VENT_OFF + sizeof(VentCfg) <= ROOM_OFF && ROOM_OFF + sizeof(RoomCfg) <= CHNAME_OFF && EEPROM_SIZE <= 4096, "EEPROM-Aufteilung");
 static XhPlan plan, planNew;
 static bool planNewPending = false, dirtyPlan = false;
 static XhPlanClock planClock;
@@ -545,7 +552,7 @@ static void publishVent(uint8_t i) {
 // Ein HA-Gerät je Kanal (Rollladen = Auf-Kanal), Name = Kanalname, Bereich = Raum des Kanals
 static String devJson(uint8_t i, const String &ident) {
   String s = String("\"device\":{\"identifiers\":[\"") + gBase + "_" + ident +
-             "\"],\"name\":\"" + displayName(String(cfg.ch[i].name)) +
+             "\"],\"name\":\"" + displayName(String(longName.name[i])) +
              "\",\"model\":\"16-Kanal Relais\",\"manufacturer\":\"xtreme house\"";
   // Bereich: Raum des Kanals, sonst der Ort des Geräts
   const String area = dev.room[i][0] ? String(dev.room[i]) : gMainRoom;
@@ -675,7 +682,7 @@ static void setLaufzeit(uint8_t i, bool open, const String &p) {
 }
 
 // ---------------------------------------------------------------- Zeitschaltuhr
-static String cleanName(const String &in);
+static String cleanName(const String &in, size_t maxBytes = 24);
 // Passt die Schaltzeit zum jetzigen Gewerk? Sonst bleibt sie gespeichert und wird übersprungen
 static bool planFits(const XhSlot &s) {
   const uint8_t i = s.ch - 1;
@@ -684,7 +691,7 @@ static bool planFits(const XhSlot &s) {
 }
 static String planWhat(const XhSlot &s) {
   static const char *const T[] = {" Aus", " An", " Auf", " Zu"};
-  return cleanName(cfg.ch[s.ch - 1].name) + (s.act <= XP_CLOSE ? T[s.act] : "");
+  return cleanName(longName.name[s.ch - 1], 32) + (s.act <= XP_CLOSE ? T[s.act] : "");
 }
 // Was sich planen lässt, für Weboberfläche und Home Assistant
 static String planInfo() {
@@ -694,7 +701,7 @@ static String planInfo() {
   bool first = true;
   for (uint8_t i = 0; i < NUM_CH; i++) {
     if (!isRollladen(i) && !isSwitchLike(i)) continue;
-    s += String(first ? "" : ",") + "{\"c\":" + (i + 1) + ",\"n\":\"" + cleanName(cfg.ch[i].name) + "\",\"a\":" + (isRollladen(i) ? "[\"open\",\"close\"]}" : "[\"on\",\"off\"]}");
+    s += String(first ? "" : ",") + "{\"c\":" + (i + 1) + ",\"n\":\"" + cleanName(longName.name[i], 32) + "\",\"a\":" + (isRollladen(i) ? "[\"open\",\"close\"]}" : "[\"on\",\"off\"]}");
     first = false;
   }
   return s + "]";
@@ -813,6 +820,30 @@ static void loadDefaults() {
   }
 }
 
+static void copyStr(char *dst, size_t n, const String &s) {
+  memset(dst, 0, n);
+  size_t l = s.length();
+  if (l > n - 1) {  // Umlaute nicht in der Mitte durchschneiden, Home Assistant verwirft sonst die Nachricht
+    l = n - 1;
+    while (l && ((uint8_t)s[l] & 0xC0) == 0x80) l--;
+  }
+  memcpy(dst, s.c_str(), l);
+}
+
+// Der gekürzte Name passt nicht zum langen: erster Start mit 0.1.49, oder eine ältere bzw. fremde Firmware hat
+// ihn geändert. Dann gilt der gekürzte
+static void loadLongNames() {
+  EEPROM.get(CHNAME_OFF, longName);
+  const bool ok = longName.magic == CHNAME_MAGIC;
+  longName.magic = CHNAME_MAGIC;
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    longName.name[i][32] = 0;
+    char cut[13];
+    copyStr(cut, sizeof(cut), String(longName.name[i]));
+    if (!ok || strcmp(cut, cfg.ch[i].name) != 0) copyStr(longName.name[i], sizeof(longName.name[i]), String(cfg.ch[i].name));
+  }
+}
+
 // Laufzeiten laden. Beim ersten Start mit 0.1.17 werden die Sekunden aus der alten Kanalkonfig übernommen.
 static void loadLz() {
   EEPROM.get(LZ_OFF, lzc);
@@ -843,6 +874,7 @@ static void loadConfig() {
     snprintf(c.name, sizeof(c.name), "Kanal %u", i + 1);
     c.laufzeit = c.laufzeit_zu = 5;
   }
+  loadLongNames();
   loadLz();
   EEPROM.get(PLAN_OFF, plan);
   xhPlanCheck(plan, NUM_CH);
@@ -856,17 +888,8 @@ static void loadConfig() {
 static void saveConfig() {
   cfg.magic = CFG_MAGIC;
   EEPROM.put(0, cfg);
+  EEPROM.put(CHNAME_OFF, longName);
   EEPROM.commit();
-}
-
-static void copyStr(char *dst, size_t n, const String &s) {
-  memset(dst, 0, n);
-  size_t l = s.length();
-  if (l > n - 1) {  // Umlaute nicht in der Mitte durchschneiden, Home Assistant verwirft sonst die Nachricht
-    l = n - 1;
-    while (l && ((uint8_t)s[l] & 0xC0) == 0x80) l--;
-  }
-  memcpy(dst, s.c_str(), l);
 }
 
 static void loadNet() {
@@ -1010,7 +1033,7 @@ static void sendState(AsyncWebServerRequest *req) {
   JsonArray ch = d.createNestedArray("ch");
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
-    o["n"] = cfg.ch[i].name;
+    o["n"] = longName.name[i];
     o["t"] = cfg.ch[i].type;
     o["g"] = cfg.ch[i].gewerk;
     o["occ"] = occupied(i);
@@ -1038,7 +1061,7 @@ static void sendConfig(AsyncWebServerRequest *req) {
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
     o["t"] = cfg.ch[i].type;
-    o["n"] = cfg.ch[i].name;
+    o["n"] = longName.name[i];
     o["g"] = cfg.ch[i].gewerk;
     o["lz"] = lzc.on[i];
     o["lzz"] = lzc.zu[i];
@@ -1093,7 +1116,10 @@ static void applyChannelsJson(JsonArrayConst ch, bool seconds) {
     if (o.isNull()) continue;
     ChCfg &c = cfg.ch[i];
     if (o.containsKey("t")) c.type = o["t"].as<int>() % 3;
-    if (o.containsKey("n") && o["n"].is<const char *>()) copyStr(c.name, sizeof(c.name), String(o["n"].as<const char *>()));
+    if (o.containsKey("n") && o["n"].is<const char *>()) {
+      copyStr(longName.name[i], sizeof(longName.name[i]), String(o["n"].as<const char *>()));
+      copyStr(c.name, sizeof(c.name), String(longName.name[i]));
+    }
     if (o.containsKey("g")) {
       int g = o["g"].as<int>();
       c.gewerk = (g >= 0 && g < NUM_GEW) ? g : 0;
@@ -1121,16 +1147,16 @@ static bool renamePending = false;
 static bool gLongId = false;
 static const size_t SLUG_OLD = 16, SLUG_MAX = 48;
 
-static String cleanName(const String &in) {
+static String cleanName(const String &in, size_t maxBytes) {
   String o;
   for (size_t i = 0; i < in.length() && o.length() < 64; i++) {
     const char c = in[i];
     if (c == '"' || c == '\\' || (uint8_t)c < 32) continue;
     o += c;
   }
-  char cut[25];  // höchstens 24 Byte, kürzt ohne halbe Umlaute
+  char cut[33];  // kürzt ohne halbe Umlaute
   o.trim();
-  copyStr(cut, sizeof(cut), o);
+  copyStr(cut, min(maxBytes + 1, sizeof(cut)), o);
   o = cut;
   o.trim();
   return o;
@@ -1378,7 +1404,7 @@ static String configPlainJson(bool secrets) {
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
     o["t"] = cfg.ch[i].type;
-    o["n"] = cfg.ch[i].name;
+    o["n"] = longName.name[i];
     o["g"] = cfg.ch[i].gewerk;
     o["lz"] = lzc.on[i];
     o["lzz"] = lzc.zu[i];
@@ -1576,7 +1602,7 @@ void setup() {
   Serial.begin(115200);
   delay(200);
   Serial.println("\nrelais16 start, Version " FW_VERSION);
-  EEPROM.begin(2048);
+  EEPROM.begin(EEPROM_SIZE);
   loadConfig();
   xhClockRestore(TZ_LOCAL, planClock.last);  // läuft nach einem Neustart auch ohne WLAN weiter
   loadNet();
